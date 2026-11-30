@@ -5,6 +5,7 @@ import { track } from "@/lib/analytics";
 import { isSoundOn, resumeSound, subscribeSound } from "@/lib/sound";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import type { GameSlug } from "./catalog";
+import { isEndless, subscribeEndless } from "./cheat";
 import { sfx } from "./engine/audio";
 import { Input, KEYMAP, runLoop, type Button, type Game, type Hud } from "./engine/core";
 import { FACTORIES, TOUCH } from "./factories";
@@ -97,6 +98,7 @@ export function ArcadePlayer({
   const best = useSyncExternalStore(subscribeBest, () => readBest(slug), () => 0);
   const soundOn = useSyncExternalStore(subscribeSound, isSoundOn, () => true);
   const reduce = useReducedMotion();
+  const endless = useSyncExternalStore(subscribeEndless, isEndless, () => false);
   const scheme = TOUCH[slug];
 
   // A round left open (tab closed, another page or game opened) is sent once as a quit.
@@ -119,6 +121,8 @@ export function ArcadePlayer({
     const g = canvas?.getContext("2d");
     if (!canvas || !g) return;
     const demo = run === 0;
+    // Read once per run: the cheat can only be typed between runs.
+    const endless = !demo && isEndless();
     const game = FACTORIES[slug](
       {
         sfx,
@@ -126,7 +130,8 @@ export function ArcadePlayer({
         reduceMotion: reduce,
         end: ({ score }) => {
           const previous = readBest(slug);
-          const isRecord = score > previous;
+          // A run on unlimited lives never sets a record.
+          const isRecord = !endless && score > previous;
           if (isRecord) {
             try {
               localStorage.setItem(bestKey(slug), String(score));
@@ -139,7 +144,7 @@ export function ArcadePlayer({
           track("arcade-over", { game: slug, score, bucket: bucket(Math.round(playRef.current.seconds)) });
         },
       },
-      { demo, locale },
+      { demo, locale, endless },
     );
     gameRef.current = game;
     canvas.width = game.width;
@@ -257,10 +262,13 @@ export function ArcadePlayer({
     window.addEventListener("keydown", onDown);
     window.addEventListener("keyup", onUp);
     window.addEventListener("blur", onHide);
+    // A Pato break that runs out pauses the round; the notice on the page offers the way back.
+    window.addEventListener("pato-break-over", onHide);
     document.addEventListener("visibilitychange", onVisibility);
     return () => {
       window.removeEventListener("keydown", onDown);
       window.removeEventListener("keyup", onUp);
+      window.removeEventListener("pato-break-over", onHide);
       window.removeEventListener("blur", onHide);
       document.removeEventListener("visibilitychange", onVisibility);
     };
@@ -347,9 +355,10 @@ export function ArcadePlayer({
   };
 
   return (
-    <div className="mx-auto flex w-full max-w-[calc((100svh-9rem)*16/9)] flex-col gap-4">
+    <div className="mx-auto flex w-full max-w-[max(28rem,calc((100svh-18.5rem)*16/9))] flex-col gap-4">
       <div
         ref={screenRef}
+        data-playing={status === "playing" || status === "paused" ? "true" : undefined}
         className={`arcade-screen relative overflow-hidden rounded-xl border border-line-strong bg-[#06120c] shadow-[0_0_80px_-20px_color-mix(in_srgb,var(--color-ghost)_35%,transparent)] ${
           immersive ? "is-immersive" : ""
         }`}
@@ -366,8 +375,8 @@ export function ArcadePlayer({
           {hud.lives !== undefined && (
             <div className="flex gap-2">
               <dt className="text-white/50">{labels.lives}</dt>
-              <dd className="text-[#ff5d73]" aria-label={String(hud.lives)}>
-                {"♥".repeat(Math.max(0, Math.min(hud.lives, 9)))}
+              <dd className="text-[#ff5d73]" aria-label={endless ? "∞" : String(hud.lives)}>
+                {endless ? "♥ ∞" : "♥".repeat(Math.max(0, Math.min(hud.lives, 9)))}
               </dd>
             </div>
           )}

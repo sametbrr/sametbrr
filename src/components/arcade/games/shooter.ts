@@ -125,7 +125,7 @@ const TEXT = {
   en: { wave: "WAVE", merged: "MERGED!", boss: "LEGACY MONOLITH" },
 };
 
-export const createShooter: GameFactory = (host, { demo, locale }) => {
+export const createShooter: GameFactory = (host, { demo, locale, endless }) => {
   const text = TEXT[locale];
   const fx = new Effects();
   const music = createMusic(MUSIC);
@@ -208,9 +208,9 @@ export const createShooter: GameFactory = (host, { demo, locale }) => {
   reset();
   if (!demo) music.start();
 
-  function hitShip() {
+  function hitShip(fatal = false) {
     if (invuln > 0 || dead) return;
-    lives--;
+    if (!endless || fatal) lives--;
     bombs = [];
     fx.burst(px, SHIP_Y + 3, PAL.glint, 12, 80);
     if (!host.reduceMotion) shake = 0.3;
@@ -368,7 +368,7 @@ export const createShooter: GameFactory = (host, { demo, locale }) => {
         // The formation reached the ship: the whole merge failed.
         lives = 1;
         invuln = 0;
-        hitShip();
+        hitShip(true);
         return;
       }
       if (invuln <= 0 && Math.abs(e.x + 4 - px) < 8 && Math.abs(e.y + 3 - (SHIP_Y + 4)) < 6) {

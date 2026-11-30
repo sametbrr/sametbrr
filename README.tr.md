@@ -3,7 +3,7 @@
 
 # Samet Birer
 
-### Sistem Mimarı · Teknik Proje Yöneticisi · Yazılım Danışmanı · Ürün Geliştirici
+### Teknik Proje Yöneticisi · Yazılım Danışmanı · Ürün Geliştirici
 
 **Sistem Mimarisi, Uçtan Uca Proje Yönetimi & Yazılım Danışmanlığı**
 

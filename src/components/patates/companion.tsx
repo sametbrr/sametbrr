@@ -1,18 +1,22 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import Image from "next/image";
 import QRCode from "qrcode";
 import { useTheme } from "@/components/ui/theme";
-import { day, fresh, journey, minute, planned, reminderOffsets, stateSchema, transition, type Action, type FocusState, type Settings } from "@/lib/patates/state";
+import { COUNTED, day, dayPlan, fresh, journey, minute, reminderOffsets, rhythmOf, rhythms, stateSchema, transition, type Action, type FocusState, type RhythmKey, type Settings } from "@/lib/patates/state";
 import { settleDisconnect } from "@/lib/patates/recovery";
-import { playSound, scheduleSound } from "@/lib/sound";
+import { alarm, breakStage, chime, ringOnce } from "@/lib/patates/alarm";
+import { isSoundOn, setSoundOn, subscribeSound } from "@/lib/sound";
 import styles from "./patates.module.css";
 
 const KEY = "patates-cuvali-v1", ROOM = "patates-cuvali-room", DEVICE = "patates-cuvali-device";
 const PENDING = "patates-pending-cancellations", INTRO = "patates-intro";
+/** Quick demo is a development aid; the live site never offers it. */
+const DEV = process.env.NODE_ENV === "development";
 type Packet = { state: FocusState; revision: number; now: number; pushReady: boolean; publicKey?: string; token?: string };
 type PipAPI = { requestWindow: (options: { width: number; height: number }) => Promise<Window> };
 /** True the first time a key is recorded with this value; used for once-only lines. */
@@ -24,14 +28,19 @@ function firstTime(store: string, key: string, value = "1") {
   } catch { return false; }
 }
 function localState() { try { return stateSchema.parse(JSON.parse(localStorage.getItem(KEY) || "null")); } catch { return fresh(); } }
-function Icon({ name }: { name: "window" | "back" }) {
-  const paths = { window: "M3 4h18v16H3zM12 12h7v6h-7z", back: "m12 5-7 7 7 7M5 12h15" };
-  return <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden><path d={paths[name]} /></svg>;
+const ICONS = {
+  window: "M3 4h18v16H3zM12 12h7v6h-7z", back: "m12 5-7 7 7 7M5 12h15",
+  sound: "M4 10v4h3l5 4V6L7 10H4zM16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11",
+  bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16zM10 21h4",
+  phone: "M9.2 2.5h5.6A2.2 2.2 0 0 1 17 4.7v14.6a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2zM11 18.5h2",
+  reset: "M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4.5V9h4.5", edit: "M4 20h4L19.5 8.5l-4-4L4 16v4zM13.5 6.5l4 4", home: "M4 20V10l8-5 8 5v10H4zm5 0v-6h6v6M12 5V2",
+};
+function Icon({ name }: { name: keyof typeof ICONS }) {
+  return <svg viewBox="0 0 24 24" className={styles.icon} aria-hidden><path d={ICONS[name]} /></svg>;
 }
-export function Companion({ english, others }: { english: boolean; others?: ReactNode }) {
-  const theme = useTheme();
-  const introRef = useRef<HTMLDialogElement>(null);
-  const [openRow, setOpenRow] = useState("");
+type Game = { href: string; title: string };
+export function Companion({ english, others, games = [] }: { english: boolean; others?: ReactNode; games?: Game[] }) {
+  const theme = useTheme(), router = useRouter();
   const t = useCallback((tr: string, en: string) => english ? en : tr, [english]);
   const [state, setState] = useState<FocusState>(() => fresh());
   const [now, setNow] = useState(0), [ready, setReady] = useState(false);
@@ -41,7 +50,10 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
   const [push, setPush] = useState(false), [pushReady, setPushReady] = useState(false), [enabled, setEnabled] = useState(false);
   const [pip, setPip] = useState<Window | null>(null), [pipSupported, setPipSupported] = useState(false);
   const [move, setMove] = useState("");
-  const [intro, setIntro] = useState(false), [ask, setAsk] = useState(false), [confirmReset, setConfirmReset] = useState(false);
+  // The rhythm screen: "first" on the very first visit, "open" whenever the page opens before a session, "edit" from the card's icon.
+  const [setup, setSetup] = useState<"" | "first" | "open" | "edit">(""), [ask, setAsk] = useState(false), [custom, setCustom] = useState(false);
+  const [pop, setPop] = useState<"" | "sound" | "screen" | "phone" | "reset">(""), [perm, setPerm] = useState<string>("default");
+  const soundOn = useSyncExternalStore(subscribeSound, isSoundOn, () => true);
   const ref = useRef(state), room = useRef(""), revision = useRef(0), offset = useRef(0), generation = useRef(0);
   const sending = useRef(false), handled = useRef(""), lastTap = useRef<number[]>([]);
   const storageAvailable = useRef(true), moveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -115,20 +127,19 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
   }, [act, bump, t]);
   const goRef = useRef(go);
   useEffect(() => { goRef.current = go; }, [go]);
-  // Uses the site's sounds and its on/off switch in the top bar.
-  const chime = useCallback(() => { playSound("ting"); scheduleSound("ting", .22, 1.25); }, []);
   // Hydrate browser-only storage after the server-rendered first frame.
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
     save(localState()); setNow(Date.now()); setReady(true);
     setPipSupported("documentPictureInPicture" in window);
-    if (matchMedia("(min-width: 901px)").matches) setOpenRow("session");
+    setPerm("Notification" in window ? Notification.permission : "unsupported");
     try { setPush(localStorage.getItem("patates-push") === "on"); } catch {}
     let token = "";
     try { token = localStorage.getItem(ROOM) || ""; } catch {}
     const incoming = new URLSearchParams(location.hash.slice(1)).get("pair");
     if (incoming && /^[a-f0-9]{48}$/.test(incoming)) { token = incoming; history.replaceState(null, "", location.pathname + location.search); try { localStorage.setItem(INTRO, "1"); } catch {} }
-    try { if (!localStorage.getItem(INTRO) && !token && localState().total === 0) setIntro(true); } catch {}
+    // The page opens on the rhythm screen whenever no session is under way; the timer comes after it.
+    try { const saved = localState(); if (saved.phase === "idle" && !saved.round && !saved.progress) setSetup(!localStorage.getItem(INTRO) && !token && saved.total === 0 ? "first" : "open"); } catch {}
     if (/^[a-f0-9]{48}$/.test(token)) { room.current = token; localStorage.setItem(ROOM, token); setPaired(true); setConnection("connecting"); }
     request().then((p) => { if (p.state) accept(p); else { setEnabled(p.enabled); setPushReady(p.pushReady); } }).catch(() => setConnection("offline"));
     const timer = setInterval(() => setNow(Date.now() + offset.current), 500);
@@ -175,17 +186,14 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
   }, [paired, request, accept]);
   useEffect(() => {
     if (!ready || !now || (state.phase !== "focus" && state.phase !== "break")) return;
-    const stage = state.phase === "focus" ? reminderOffsets.filter((m) => now >= state.end + m * minute(state)).length - 1 : now >= state.end ? 0 : -1;
+    const stage = state.phase === "focus" ? reminderOffsets.filter((m) => now >= state.end + m * minute(state)).length - 1 : breakStage(state.end, now, minute(state));
     if (stage < 0) return;
     const event = `${state.phase}:${state.end}:${stage}`;
     if (handled.current !== event) {
       handled.current = event;
-      const once = async () => {
-        try { if (localStorage.getItem("patates-last-reminder") === event) return; localStorage.setItem("patates-last-reminder", event); } catch {}
-        chime();
-      };
-      if (navigator.locks) void navigator.locks.request("patates-reminder", once); else void once();
       const early = state.phase === "focus" && stage === 0, finishing = state.phase === "break" && (state.settings.auto || journey(state, now) >= state.settings.goal - 1e-6);
+      // Uses the site's sounds and its on/off switch in the top bar. Only the heads-up stays soft.
+      ringOnce(event, early ? chime : alarm);
       if (!early && matchMedia("(pointer: coarse)").matches && document.visibilityState === "visible") { try { navigator.vibrate?.([70, 50, 70]); } catch {} }
       // These react to the clock reaching a deadline, not to a render.
       /* eslint-disable react-hooks/set-state-in-effect */
@@ -196,31 +204,32 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
         try { if (!localStorage.getItem("patates-asked") && "Notification" in window && Notification.permission === "default" && state.quietUntil <= now) { localStorage.setItem("patates-asked", "1"); setAsk(true); } } catch {}
       }
       /* eslint-enable react-hooks/set-state-in-effect */
-      if (!early && state.quietUntil <= now && !push && "Notification" in window && Notification.permission === "granted" && document.visibilityState !== "visible") {
-        const body = state.phase === "break" ? t("Mola bitti, oturum sırada.", "Break's over, next session is up.") : stage > 1 ? t("Oturum uzadı, mola sırada.", "The session ran long. Time for a break.") : t("Oturum bitti, mola sırada.", "Session's done. Time for a break.");
-        navigator.serviceWorker?.getRegistration("/patates-cuvali/").then((reg) => reg ? reg.showNotification("Pato", { body, tag: "patates-local" }) : void new Notification("Pato", { body, tag: "patates-local", icon: "/patates-cuvali/icon-192.png" })).catch(() => {});
+      // A visible tab in a window nobody is looking at misses the sound just the same.
+      if (!early && state.quietUntil <= now && !push && "Notification" in window && Notification.permission === "granted" && (document.visibilityState !== "visible" || !document.hasFocus())) {
+        const body = state.phase === "break" ? t("Mola bitti, oturum sırada.", "Break's over, next session is up.") : now >= state.end + 5 * minute(state) ? t("Oturum uzadı, mola sırada.", "The session ran long. Time for a break.") : t("Oturum bitti, mola sırada.", "Session's done. Time for a break.");
+        // Stays on screen until answered; a repeat replaces the previous one and alerts again.
+        const options = { body, tag: "patates-local", icon: "/patates-cuvali/icon-192.png", requireInteraction: true, renotify: true } as NotificationOptions;
+        navigator.serviceWorker?.getRegistration("/patates-cuvali/").then((reg) => { if (reg) return reg.showNotification("Pato", options); const shown = new Notification("Pato", options); shown.onclick = () => { window.focus(); shown.close(); }; }).catch(() => {});
       }
     }
     // A finished break waits for the user unless auto continue is on or the journey is complete.
     if (state.phase === "break" && now >= state.end && !busy && (!paired || connection !== "offline") && (state.settings.auto || journey(state, now) >= state.settings.goal - 1e-6)) void goRef.current({ type: "resume" });
-  }, [now, state, ready, busy, connection, paired, bump, chime, push, t]);
+  }, [now, state, ready, busy, connection, paired, bump, push, t]);
   useEffect(() => {
     const keyboard = (event: KeyboardEvent) => {
-      if (event.key === "Escape") { setAsk(false); setConfirmReset(false); }
-      if (event.code === "Space" && !event.repeat && !intro && !(event.target as HTMLElement)?.closest("button,input,select,textarea,a")) {
-        event.preventDefault(); void goRef.current({ type: ref.current.phase === "focus" ? "break" : ref.current.phase === "idle" ? "start" : ref.current.phase === "done" ? "reset" : "resume" });
+      if (event.key === "Escape") { setAsk(false); setPop(""); }
+      if (event.code === "Space" && !event.repeat && !(event.target as HTMLElement)?.closest("button,input,select,textarea,a")) {
+        event.preventDefault();
+        // On the setup screen Space presses its button; otherwise it drives the timer.
+        const done = stageRef.current?.querySelector<HTMLButtonElement>("[data-setup-done]");
+        if (done) done.click();
+        else void goRef.current({ type: ref.current.phase === "focus" ? "break" : ref.current.phase === "idle" ? "start" : ref.current.phase === "done" ? "reset" : "resume" });
       }
     };
     addEventListener("keydown", keyboard); pip?.document.addEventListener("keydown", keyboard);
     return () => { removeEventListener("keydown", keyboard); pip?.document.removeEventListener("keydown", keyboard); };
-  }, [intro, pip]);
+  }, [pip]);
   useEffect(() => () => { clearTimeout(moveTimer.current); }, []);
-  useEffect(() => {
-    const dialog = introRef.current;
-    if (!dialog) return;
-    if (intro && !dialog.open) dialog.showModal();
-    if (!intro && dialog.open) dialog.close();
-  }, [intro]);
   useEffect(() => {
     const retry = async () => {
       let pending: { token: string; device: string }[];
@@ -278,11 +287,14 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
   async function notifications() {
     const ios = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
     if (ios && !matchMedia("(display-mode: standalone)").matches) { say(t("iPhone: Paylaş → Ana Ekrana Ekle. Ardından simgeden açıp bildirimleri etkinleştir.", "iPhone: Share → Add to Home Screen. Open from that icon, then enable notifications.")); return; }
-    if (!("Notification" in window) || !("serviceWorker" in navigator) || !("PushManager" in window)) { say(t("Bu tarayıcı Web Push desteklemiyor. Sayfa açıkken sesli hatırlatmayı kullanabilirsin.", "This browser doesn't support Web Push. Use sound while the page is open.")); return; }
+    if (!("Notification" in window)) { say(t("Bu tarayıcı bildirim desteklemiyor. Sayfa açıkken sesli hatırlatmayı kullanabilirsin.", "This browser doesn't support notifications. Use sound while the page is open.")); return; }
     setBusy(true);
     try {
       const permission = await Notification.requestPermission();
+      setPerm(permission);
       if (permission !== "granted") { say(t("İzin verilmedi. Tarayıcının site ayarlarından bildirimleri açabilirsin.", "Permission wasn't granted. You can enable notifications in browser site settings.")); return; }
+      // Without server push the page itself still raises a system notification while it is open.
+      if (!pushReady || !("serviceWorker" in navigator) || !("PushManager" in window)) { say(t("Tamam. Bu sayfa açık kaldıkça süre dolunca ekranında bildirim göstereceğim.", "Done. While this page stays open I'll show a notification on your screen when time is up.")); return; }
       const packet = await ensureRoom();
       if (!packet.pushReady || !packet.publicKey) { say(t("Arka plan bildirimleri için sunucu yapılandırması gerekiyor. Henüz etkin değil.", "Background notifications require server configuration. They aren't enabled yet.")); return; }
       const reg = await registration();
@@ -354,9 +366,10 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
     bump("wiggle");
     if (lastTap.current.length === 1) say(t("Çuval gibi oturmayalım, olur mu?", "Let's not sit here like a sack of potatoes."));
   }
+  const unit = minute(state), locale = english ? "en-GB" : "tr-TR";
   const remaining = Math.max(0, state.end - now), overdue = state.phase === "focus" && now >= state.end;
   const elapsed = overdue ? Math.max(0, now - state.end) : 0;
-  const seconds = Math.max(0, Math.ceil((state.phase === "idle" ? state.settings.focus * minute(state) : overdue ? elapsed : remaining) / minute(state) * 60));
+  const seconds = Math.max(0, Math.ceil((state.phase === "idle" ? state.settings.focus * unit : overdue ? elapsed : remaining) / unit * 60));
   const clock = `${overdue ? "+" : ""}${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   const ticking = ready && (state.phase === "focus" || state.phase === "break");
   useEffect(() => {
@@ -364,118 +377,240 @@ export function Companion({ english, others }: { english: boolean; others?: Reac
     const original = document.title;
     return () => { document.title = original; };
   }, [ticking]);
-  useEffect(() => { if (ticking) document.title = `${clock} · Pato`; }, [ticking, clock]);
+  // While Pato waits for an answer the tab title alternates with a call to act.
+  const breakOver = state.phase === "break" && now >= state.end, waiting = ready && (overdue || breakOver);
+  const call = waiting && Math.floor(now / 1000) % 2 === 0 ? overdue ? t("Mola zamanı", "Break time") : t("Mola bitti", "Break's over") : "";
+  useEffect(() => { if (ticking) document.title = call ? `● ${call} · Pato` : `${clock} · Pato`; }, [ticking, clock, call]);
+  // A popover closes when the pointer goes down anywhere outside the icon bar, in either window.
+  useEffect(() => {
+    if (!pop) return;
+    const away = (event: Event) => { if (!(event.target as HTMLElement | null)?.closest?.("[data-bar]")) setPop(""); };
+    document.addEventListener("pointerdown", away); pip?.document.addEventListener("pointerdown", away);
+    return () => { document.removeEventListener("pointerdown", away); pip?.document.removeEventListener("pointerdown", away); };
+  }, [pop, pip]);
   const restFraction = state.phase === "break" ? Math.min(1, Math.max(0, (now - state.start) / (state.end - state.start))) : 0;
-  const travelled = state.phase === "done" ? state.settings.goal : journey(state, now), progress = Math.min(1, travelled / state.settings.goal);
-  const breakOver = state.phase === "break" && now >= state.end, late = elapsed / minute(state);
+  const late = elapsed / unit;
   const locked = (state.phase !== "idle" || state.round > 0 || state.progress > 0) && state.phase !== "done";
-  const span = (minutes: number) => { const m = Math.round(minutes), h = Math.floor(m / 60), r = m % 60; return h ? `${h} ${t("sa", "h")}${r ? ` ${r} ${t("dk", "min")}` : ""}` : `${r} ${t("dk", "min")}`; };
-  const estimate = `${state.settings.goal} ${t("oturum, yaklaşık", "sessions, about")} ${span(planned(state.settings))}`;
-  const pose = state.phase === "done" ? "home" : state.phase === "break" ? breakOver ? "sit" : state.seated ? "stretch" : "walk" : late > 5 ? "sprout" : "sit";
+  // The setup screen only exists while the rhythm can still change.
+  const mode = locked ? "" : setup;
+  const { goal, focus, rest } = state.settings;
+  const pose = mode ? "sit" : state.phase === "done" ? "home" : state.phase === "break" ? breakOver ? "sit" : state.seated ? "stretch" : "walk" : late > 5 ? "sprout" : "sit";
   // The potato dries out gradually while it waits, before the rooted and stone looks take over.
   const drying = overdue && late < 35 ? { filter: `saturate(${(1 - .45 * late / 35).toFixed(3)})` } : undefined;
+  // Three games per break, moving through the list as the sessions go by.
+  const picks = Array.from({ length: Math.min(3, games.length) }, (_, i) => games[(state.round + i) % games.length]);
   const movement = (state.seated ? [t("Omuzlarını yavaşça çevir. Üç derin nefes.", "Gently roll your shoulders. Take three deep breaths."), t("Parmaklarını açıp kapat, bileklerini yavaşça çevir.", "Open and close your hands, then gently turn your wrists."), t("Bakışını ekrandan uzaklaştır. Rahat bir nefes al.", "Look away from the screen. Take a comfortable breath.")] : [t("Bir bardak su al. Birkaç adım da benim için.", "Get a glass of water. Take a few steps for me."), t("Pencereye kadar yürü. Biraz uzağa bak.", "Walk over to a window and look into the distance."), t("Koridorun sonuna kadar gidip gelelim mi?", "How about a walk to the end of the hall and back?")])[Math.min(2, Math.floor(restFraction * 3))];
-  const speech = message || (state.phase === "done" ? t("Tarlaya vardık. Sen de iyi geldin!", "Home at last. Thanks for the company!") : state.phase === "break" ? t("Mola bitti. Hazır olduğunda devam edelim.", "Break's over. Continue when you're ready.") : elapsed >= 35 * minute(state) ? t("Filizlendim. Beni bu sandalyeden kurtar!", "I've sprouted. Rescue me from this chair!") : overdue ? t("Süre doldu. Kök salmadan kalkalım mı?", "Time's up. Shall we move before I grow roots?") : state.phase === "focus" ? t("Sen işine bak. Ben buradayım.", "Focus on your work. I'm right here.") : t("Bir iş seç. Gerisini birlikte hallederiz.", "Pick one task. We'll take it from here."));
-  const stage = <div ref={stageRef} className={`${styles.stage} ${pip ? styles.compact : ""}`} data-phase={state.phase} data-late={elapsed >= 95 * minute(state) ? "stone" : elapsed >= 35 * minute(state) ? "rooted" : ""}>
-    <p className={styles.clock}>{ready && now ? <time dateTime={new Date(now).toISOString()}>{new Date(now).toLocaleDateString(english ? "en-GB" : "tr-TR", { day: "numeric", month: "long", weekday: "long" })} · {new Date(now).toLocaleTimeString(english ? "en-GB" : "tr-TR", { hour: "2-digit", minute: "2-digit" })}</time> : "\u00a0"}</p>
-    <p className={styles.phase}>{state.phase === "done" ? t("Çuval doldu, gün güzelleşti.", "A sack full of good work.") : state.phase === "break" ? breakOver ? t("Mola bitti", "Break finished") : state.end - state.start > state.settings.rest * minute(state) + 1 ? t("Uzun mola", "Long break") : state.seated ? t("Mola · masada esneme", "Break · desk stretches") : t("Mola · biraz hareket", "Break · a little movement") : state.phase === "focus" ? `${t("Odak", "Focus")} · ${Math.min(state.settings.goal, state.round + 1)}/${state.settings.goal}` : t("Bugün kendine biraz alan aç.", "Make a little room for yourself today.")}</p>
-    <p className={styles.speech} aria-live="polite">{state.phase === "break" && !breakOver && !message ? movement : speech}</p>
-    <button className={`${styles.character} ${styles[pose]} ${move ? styles[move] : ""}`} aria-label={t("Patatese dokun", "Say hello to the potato")} onClick={tap}><span style={drying} /></button>
-    {state.phase !== "done" && <p id="pato-clock" className={`${styles.timer} ${overdue ? styles.overdue : ""}`} role="timer" aria-label={t("Kalan süre", "Time remaining")}>{ready ? clock : "25:00"}</p>}
-    {state.phase === "done" ? <div className={styles.summary}><h2>{t("Bugün tarlaya vardık.", "We made it to the field.")}</h2><p>{Math.round(state.sessionFocus)} {t("dk odak", "min focus")} · {Math.round(state.sessionWalk)} {t("dk yürüyüş", "min walking")} · {state.streak} {t("gün seri", "day streak")}</p><button onClick={() => share().catch(() => say(t("Görsel hazırlanamadı. Tekrar dene.", "Couldn't create the image. Please retry.")))}>{t("Özeti paylaş", "Share summary")}</button></div> : null}
-    <div className={styles.actions}><button className={`${styles.primary} ${state.phase === "break" && !breakOver ? styles.calm : ""}`} disabled={!ready || busy} onClick={() => { void go({ type: state.phase === "focus" ? "break" : state.phase === "break" ? "resume" : state.phase === "done" ? "reset" : "start" }); }}>{state.phase === "focus" ? t("Kalk, biraz yürü", "Get up and walk") : state.phase === "break" ? breakOver ? t("Devam et", "Continue") : t("Molayı bitir, devam et", "End break and continue") : state.phase === "done" ? t("Yeni bir çuval", "Start a new sack") : state.round || state.progress ? t("Devam et", "Continue") : t("Odaklanmaya başla", "Start focusing")}</button>
-    {state.phase === "idle" && !state.round && !state.progress && <p className={styles.estimate}>{estimate}</p>}
-    {state.phase === "focus" && <button className={styles.textButton} disabled={busy} onClick={() => { void go({ type: "break", seated: true }); }}>{t("Masada esneyeceğim", "I'll stretch at my desk")}</button>}
-    {state.phase === "break" && !breakOver && <button className={styles.textButton} disabled={busy} aria-pressed={state.seated} onClick={() => { setMessage(""); void act({ type: "seated" }); }}>{state.seated ? t("Kalkıp yürüyeceğim", "I'll get up and walk") : t("Bu molada masadayım", "I'm staying at my desk")}</button>}
-    {overdue && !state.postponed && <button className={styles.textButton} disabled={busy} onClick={() => { void act({ type: "postpone" }).then((next) => { if (next?.postponed) setMessage(t("Beş dakika daha. Sonra kalkıyoruz, söz mü?", "Five more minutes. Then we get up, deal?")); }); }}>{t("Bir kez 5 dk ertele", "Snooze 5 min, once")}</button>}
-    {ask && <div className={styles.ask} role="group" aria-label={t("Bildirim izni", "Notification permission")}><p>{t("Bir dahaki molada haber vereyim mi? Sekme arkadayken de duyarsın.", "Want a heads-up at the next break? You'll get it even when this tab is in the background.")}</p><div><button onClick={() => { setAsk(false); if (pushReady && matchMedia("(pointer: coarse)").matches) { void notifications(); return; } Notification.requestPermission().then((result) => say(result === "granted" ? t("Tamam. Molada haber veririm.", "Done. I'll let you know at break time.") : t("İzin verilmedi. Sesle haber veririm.", "Permission wasn't granted. I'll use sound instead."))).catch(() => {}); }}>{t("Evet", "Yes")}</button><button onClick={() => { setAsk(false); say(t("Peki. Ayarlardan her zaman açabilirsin.", "Okay. You can enable it in settings anytime.")); }}>{t("Şimdi değil", "Not now")}</button></div></div>}</div>
-    <div className={styles.journey}><div className={styles.track}><span style={{ width: `${progress * 100}%` }} /></div><div className={styles.stops}>{Array.from({ length: state.settings.goal + 1 }, (_, i) => <span key={i} className={i <= travelled + 1e-6 ? styles.reached : ""} aria-label={`${i}/${state.settings.goal}`}>{i === state.settings.goal ? <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.6"><path d="M3 17V7l7-4 7 4v10H3Zm4 0v-6h6v6M10 3V0" /></svg> : <i />}</span>)}</div><p>{state.phase === "done" ? t("Tarladayız", "Home in the field") : `${Math.max(0, Math.ceil(state.settings.goal - travelled - 1e-6))} ${t("oturum kaldı · tarlaya doğru", "sessions to go · on our way home")}`}</p></div>
-    {pip && <button className={styles.textButton} onClick={() => pip.close()}>{t("Ana pencereye dön", "Back to main window")}</button>}
+  const speech = message || (state.phase === "done" ? t("Tarlaya vardık. Sen de iyi geldin!", "Home at last. Thanks for the company!") : state.phase === "break" ? t("Mola bitti. Hazır olduğunda devam edelim.", "Break's over. Continue when you're ready.") : elapsed >= 35 * unit ? t("Filizlendim. Beni bu sandalyeden kurtar!", "I've sprouted. Rescue me from this chair!") : overdue ? t("Süre doldu. Kök salmadan kalkalım mı?", "Time's up. Shall we move before I grow roots?") : state.phase === "focus" ? t("Sen işine bak. Ben buradayım.", "Focus on your work. I'm right here.") : t("Bir iş seç. Gerisini birlikte hallederiz.", "Pick one task. We'll take it from here."));
+  const bubble = mode === "first" ? t("Merhaba, ben Pato. Ritmini seç, kaç oturum çalışacağımızı söyle.", "Hi, I'm Pato. Pick a rhythm and tell me how many sessions we'll do.")
+    : mode === "open" ? t("Bugün hangi ritimde çalışalım?", "Which rhythm shall we work in today?")
+    : mode === "edit" ? t("Ritmi değiştirelim mi? Plan da ona göre güncellenir.", "Changing the rhythm? The plan follows along.")
+    : state.phase === "break" && !breakOver && !message ? movement : speech;
+  const chip = mode === "first" ? t("İlk kurulum", "First setup") : mode === "open" ? t("Ritim", "Rhythm") : mode === "edit" ? t("Ritmi düzenle", "Edit rhythm")
+    : state.phase === "done" ? t("Tarladayız", "Home in the field")
+    : state.phase === "break" ? breakOver ? t("Mola bitti", "Break finished") : state.end - state.start > rest * unit + 1 ? t("Uzun mola", "Long break") : state.seated ? t("Mola · masada esneme", "Break · desk stretches") : t("Mola · biraz hareket", "Break · a little movement")
+    : state.phase === "focus" ? overdue ? t("Süre doldu", "Time's up") : `${t("Odak", "Focus")} ${Math.min(goal, state.round + 1)}/${goal}` : t("Hazır", "Ready");
+  const tone = mode ? "paper" : state.phase === "focus" ? "night" : state.phase === "break" ? "meadow" : "paper";
+
+  // The day as a route; the same rows feed the side list and the "next" line under the button.
+  const rows = dayPlan(state, now), field = rows[rows.length - 1], upcoming = rows.find((row) => row.status === "next");
+  const time = (at: number | null) => at === null || !ready ? "" : new Date(at).toLocaleTimeString(locale, { hour: "2-digit", minute: "2-digit" });
+  const block = focus * unit;
+  const fill = state.phase === "focus" ? Math.min(1, Math.max(0, (now - state.start) / block)) : state.phase === "break" ? breakOver ? 1 : restFraction : 0;
+  const toCount = state.phase === "focus" ? Math.ceil((block * COUNTED - (now - state.start)) / unit) : 0;
+  const note = state.phase === "idle" ? t("Cetvel bu oturumun dakikalarını gösterir. Kesik çizgiyi geçince oturum sayılır.", "The ruler shows this session's minutes. Past the dashed line, the session counts.")
+    : overdue ? t("Mola kendiliğinden başlamaz. Sen kalkınca başlar.", "The break doesn't start by itself. It starts when you get up.")
+    : state.phase === "focus" ? toCount > 0 ? t(`Sayılmasına ${toCount} dk var. Şimdi kalkarsan bu oturum sayılmaz.`, `${toCount} min until it counts. Get up now and this session won't count.`) : t("Bu oturum sayıldı. İstediğin an kalkabilirsin.", "This session counts. Get up whenever you like.")
+    : breakOver ? t("Yeni oturum, sen devam edince başlar.", "The next session starts when you continue.") : t("Erken dönersen yol o kadar ilerler.", "Come back early and the journey advances that much.");
+  const { longRest, longEvery } = state.settings;
+  const rhythmText = `${goal} ${t("oturum", "sessions")} · ${focus} ${t("dk odak", "min focus")} · ${rest} ${t("dk mola", "min break")}${goal >= longEvery ? ` · ${t(`her ${longEvery} oturumda ${longRest} dk uzun mola`, `a ${longRest} min long break every ${longEvery} sessions`)}` : ""}`;
+  const nextText = state.phase === "idle" || !upcoming ? "" : upcoming.kind === "field" ? t("Tarla", "The field")
+    : upcoming.kind === "break" ? `${Math.round(upcoming.minutes)} ${t("dk mola", "min break")}${overdue ? "" : ` · ${time(upcoming.at)}`}` : `${t("Odak", "Focus")} ${upcoming.n}/${goal} · ${focus} ${t("dk", "min")}`;
+
+  // Rhythm controls live in one place: the setup screen inside the card.
+  const apply = (patch: Partial<Settings>) => { void act({ type: "settings", settings: { ...ref.current.settings, ...patch } }); };
+  const rhythm = custom ? null : rhythmOf(state.settings);
+  const limits = { goal: [1, 12, 1], focus: [5, 90, 5], rest: [1, 20, 1], longRest: [5, 30, 5], longEvery: [2, 8, 1] } as const;
+  const labels = { goal: t("Oturum", "Sessions"), focus: t("Odak", "Focus"), rest: t("Mola", "Break"), longRest: t("Uzun mola", "Long break"), longEvery: t("Uzun mola sırası", "Long break after") };
+  const names = { klasik: t("Klasik", "Classic"), derin: t("Derin", "Deep") };
+  const stepper = (key: keyof typeof limits, off: boolean) => {
+    const [min, max, by] = limits[key], value = state.settings[key];
+    return <span className={styles.step}>
+      <button aria-label={`${labels[key]} ${t("azalt", "decrease")}`} disabled={off || value <= min} onClick={() => apply({ [key]: Math.max(min, value - by) })}>−</button>
+      <output>{value}{key === "goal" ? "" : key === "longEvery" ? t(". oturum", " sessions") : t(" dk", " min")}</output>
+      <button aria-label={`${labels[key]} ${t("artır", "increase")}`} disabled={off || value >= max} onClick={() => apply({ [key]: Math.min(max, value + by) })}>+</button>
+    </span>;
+  };
+  const presets = (off: boolean) => <>
+    {(Object.keys(rhythms) as RhythmKey[]).map((key) => <button key={key} className={styles.opt} aria-pressed={rhythm === key} disabled={off} onClick={() => { setCustom(false); apply(rhythms[key]); }}>
+      {names[key]}<small>{rhythms[key].focus} {t("dk odak", "min focus")}<br />{rhythms[key].rest} {t("dk mola", "min break")}</small>
+    </button>)}
+    <button className={styles.opt} aria-pressed={!rhythm} disabled={off} onClick={() => setCustom(true)}>
+      {t("Özel", "Custom")}<small>{!rhythm ? <>{focus} {t("dk odak", "min focus")}<br />{rest} {t("dk mola", "min break")}</> : <>{t("Süreleri", "Set your")}<br />{t("sen seç", "own times")}</>}</small>
+    </button>
+  </>;
+  // Custom times sit two by two so the card keeps its height.
+  const customRows = (off: boolean) => <div className={styles.grid2}>{(["focus", "rest", "longRest", "longEvery"] as const).map((key) => <div className={styles.cell} key={key}><span>{labels[key]}</span>{stepper(key, off)}</div>)}</div>;
+  // Leaving the rhythm screen leads to the timer; starting it is a separate, deliberate press.
+  const finishSetup = () => { setSetup(""); try { localStorage.setItem(INTRO, "1"); } catch {} };
+
+  // Icon bar: the three ways Pato can reach you, plus reset and the compact window.
+  const screenOn = perm === "granted";
+  const linkState = connection === "connected" ? t("Cihazlar eşleşti", "Devices connected") : connection === "offline" ? t("Bağlantı bekleniyor", "Waiting for connection") : connection === "connecting" ? t("Bağlanıyor…", "Connecting…") : t("Yalnızca bu cihaz", "This device only");
+  const popover = pop === "sound" ? <>
+    <h3>{t("Sesli alarm", "Sound alarm")}<span className={soundOn ? styles.on : ""}>{soundOn ? t("Açık", "On") : t("Kapalı", "Off")}</span></h3>
+    <p>{t("Süre dolunca çalar, cevap verene kadar tekrarlar. Sitenin üst çubuğundaki ses düğmesiyle aynı ayardır.", "Rings when time is up and repeats until you answer. It is the same setting as the sound switch in the site's top bar.")}</p>
+    <button className={`${styles.mini} ${soundOn ? "" : styles.go}`} onClick={() => setSoundOn(!soundOn)}>{soundOn ? t("Sesi kapat", "Turn sound off") : t("Sesi aç", "Turn sound on")}</button>
+  </> : pop === "screen" ? <>
+    <h3>{t("Ekran bildirimi", "Screen notification")}<span className={screenOn ? styles.on : ""}>{screenOn ? t("Açık", "On") : perm === "denied" ? t("Engelli", "Blocked") : t("Kapalı", "Off")}</span></h3>
+    <p>{t("Başka pencerede çalışırken de ekranında görünür. Sesi kaçırırsan bu yakalar.", "Shows on your screen even while you work in another window. If you miss the sound, this catches you.")}</p>
+    {screenOn ? <p>{t("Kapatmak için tarayıcının site ayarlarını kullan.", "To turn it off, use the browser's site settings.")}</p>
+      : perm === "denied" ? <p>{t("Tarayıcı bu site için bildirimi engellemiş. Site ayarlarından izin verebilirsin.", "The browser blocks notifications for this site. You can allow them in site settings.")}</p>
+      : perm === "unsupported" ? <p>{t("Bu tarayıcıda yok. iPhone'da: Paylaş → Ana Ekrana Ekle, sonra simgeden aç.", "Not available in this browser. On iPhone: Share → Add to Home Screen, then open the icon.")}</p>
+      : <button className={`${styles.mini} ${styles.go}`} onClick={() => { Notification.requestPermission().then(setPerm).catch(() => {}); }}>{t("İzin ver", "Allow")}</button>}
+  </> : pop === "phone" ? <>
+    <h3>{t("Telefon", "Phone")}<span className={paired ? styles.on : ""}>{linkState}</span></h3>
+    <p>{paired ? t("Seans eşleşmiş cihazlarda birlikte ilerler.", "The session moves together on paired devices.") : t("Seans şu an bu cihazda saklanıyor. Telefonunla eşleştirirsen masadan uzaktayken de bildirim alırsın.", "The session is saved on this device. Pair your phone to get reminders away from your desk.")}</p>
+    {pairUrl && <div className={styles.pair}>
+      {qr && <Image src={qr} width={220} height={220} unoptimized alt={t("Telefon eşleştirme QR kodu", "Phone pairing QR code")} />}
+      <p>{t("Bu kodu yalnızca kendi cihazında aç. Bağlantı, seansını yönetme yetkisi verir.", "Open this only on your own device. The link grants control of this session.")}</p>
+      <button className={styles.mini} onClick={() => navigator.clipboard.writeText(pairUrl).then(() => say(t("Eşleştirme bağlantısı kopyalandı.", "Pairing link copied."))).catch(() => say(t("Kopyalanamadı. QR kodu kullan.", "Couldn't copy. Use the QR code.")))}>{t("Bağlantıyı kopyala", "Copy link")}</button>
+    </div>}
+    <p>{pushReady ? t("iPhone'da Paylaş → Ana Ekrana Ekle, sonra simgeden aç. Bildirim ekran kapalıyken de gelir; teslim zamanı bağlantına ve cihaz ayarlarına bağlıdır.", "On iPhone: Share → Add to Home Screen, then open the icon. Reminders arrive with the screen locked; delivery depends on connectivity and device settings.") : t("Telefon bildirimleri bu kurulumda henüz açık değil.", "Phone notifications aren't enabled on this setup yet.")}</p>
+    <div className={styles.row}>
+      <button className={`${styles.mini} ${paired ? "" : styles.go}`} onClick={pair} disabled={busy || (!enabled && !paired)}>{t("Telefonla eşleştir", "Pair your phone")}</button>
+      {pushReady && <button className={styles.mini} onClick={notifications} disabled={busy || !ready}>{push ? t("Bildirim aboneliğini yenile", "Refresh notifications") : t("Bu cihazda bildirimleri aç", "Enable notifications here")}</button>}
+      {paired && <button className={`${styles.mini} ${styles.warn}`} disabled={busy} onClick={disconnect}>{t("Eşleşmeyi ve bildirimleri kapat", "Disconnect and stop reminders")}</button>}
+    </div>
+  </> : pop === "reset" ? <>
+    <h3>{t("Seansı sıfırla", "Reset session")}</h3>
+    <p>{t("Sayaç ve yol baştan başlar. Bugünkü toplamların korunur.", "The timer and the journey start over. Today's totals are kept.")}</p>
+    <div className={styles.row}>
+      <button className={`${styles.mini} ${styles.warn}`} disabled={busy || !ready} onClick={() => { setPop(""); setMessage(""); void act({ type: "reset" }); }}>{t("Evet, sıfırla", "Yes, reset")}</button>
+      <button className={styles.mini} onClick={() => setPop("")}>{t("Vazgeç", "Cancel")}</button>
+    </div>
+  </> : null;
+  const toggle = (name: typeof pop) => () => setPop(pop === name ? "" : name);
+  const bar = <div className={styles.bar} data-bar>
+    <button className={styles.ic} aria-label={t("Sesli alarm", "Sound alarm")} aria-pressed={soundOn} aria-expanded={pop === "sound"} onClick={toggle("sound")}><Icon name="sound" /></button>
+    <button className={`${styles.ic} ${ready && !screenOn && !push ? styles.hint : ""}`} aria-label={t("Ekran bildirimi", "Screen notification")} aria-pressed={screenOn} aria-expanded={pop === "screen"} onClick={toggle("screen")}><Icon name="bell" /></button>
+    {!pip && <button className={styles.ic} aria-label={t("Telefon", "Phone")} aria-pressed={paired} aria-expanded={pop === "phone"} onClick={toggle("phone")}><Icon name="phone" /></button>}
+    {(locked || !mode || (!pip && pipSupported)) && <span className={styles.sep} aria-hidden />}
+    {!locked && !mode && <button className={styles.ic} aria-label={t("Ritmi düzenle", "Edit rhythm")} disabled={busy || !ready} onClick={() => { setPop(""); setSetup("edit"); }}><Icon name="edit" /></button>}
+    {locked && <button className={styles.ic} aria-label={t("Seansı sıfırla", "Reset session")} aria-expanded={pop === "reset"} onClick={toggle("reset")}><Icon name="reset" /></button>}
+    {!pip && pipSupported && <button className={styles.ic} aria-label={t("Köşe penceresinde aç", "Open compact window")} onClick={compact}><Icon name="window" /></button>}
+    {popover && <div className={styles.pop} role="dialog" aria-label={t("Ayar", "Setting")}>{popover}</div>}
   </div>;
+
+  const main = () => { void go({ type: state.phase === "focus" ? "break" : state.phase === "break" ? "resume" : state.phase === "done" ? "reset" : "start" }); };
+  const space = <kbd>{t("Boşluk", "Space")}</kbd>;
+  const timerPanel = <div className={styles.panel}>
+    <p id="pato-clock" className={`${styles.timer} ${overdue ? styles.overdue : ""}`} role="timer" aria-label={t("Kalan süre", "Time remaining")}>{ready ? clock : "25:00"}</p>
+    <div className={styles.ribbon} aria-hidden>
+      <span className={styles.ticks} /><span className={styles.fill} style={{ "--p": `${(fill * 100).toFixed(1)}%` } as CSSProperties} />
+      {(state.phase === "idle" || (state.phase === "focus" && !overdue)) && <span className={styles.mark}><i>{t("sayılır", "counts")}</i></span>}
+    </div>
+    <p className={styles.note}>{note}</p>
+    <div className={styles.cta}>
+    <div className={styles.actions}>
+      <button className={`${styles.primary} ${(state.phase === "focus" && !overdue) || (state.phase === "break" && !breakOver) ? styles.calm : ""}`} disabled={!ready || busy} onClick={main}>
+        {state.phase === "focus" ? t("Kalk, biraz yürü", "Get up and walk") : state.phase === "break" ? breakOver ? t("Devam et", "Continue") : t("Molayı bitir, devam et", "End break and continue") : state.round || state.progress ? t("Devam et", "Continue") : t("Odaklanmaya başla", "Start focusing")} {space}
+      </button>
+      {state.phase === "focus" && <button className={styles.textButton} disabled={busy} onClick={() => { void go({ type: "break", seated: true }); }}>{t("Masada esneyeceğim", "I'll stretch at my desk")}</button>}
+      {state.phase === "break" && !breakOver && <button className={styles.textButton} disabled={busy} aria-pressed={state.seated} onClick={() => { setMessage(""); void act({ type: "seated" }); }}>{state.seated ? t("Kalkıp yürüyeceğim", "I'll get up and walk") : t("Bu molada masadayım", "I'm staying at my desk")}</button>}
+      {overdue && !state.postponed && <button className={styles.textButton} disabled={busy} onClick={() => { void act({ type: "postpone" }).then((next) => { if (next?.postponed) setMessage(t("Beş dakika daha. Sonra kalkıyoruz, söz mü?", "Five more minutes. Then we get up, deal?")); }); }}>{t("5 dk ertele, bir kez", "Snooze 5 min, once")}</button>}
+      {/* Take the break in the arcade: it starts seated and the arcade calls you back when it ends. */}
+      {state.phase === "focus" && !pip && <button className={`${styles.textButton} ${styles.wide}`} disabled={busy} data-umami-event="pato-game" onClick={() => { void go({ type: "break", seated: true }).then((next) => { if (next?.phase === "break") router.push(english ? "/en/arcade" : "/arcade"); }); }}>{t("Molada bir oyun", "A game for the break")}</button>}
+    </div>
+    {nextText && <p className={styles.next}><b>{t("Sonra", "Next")}</b><span>{nextText}</span></p>}
+    </div>
+    {state.phase === "break" && !breakOver && !pip && picks.length > 0 && <p className={styles.play}><span>{t("Molada kısa bir oyun? Süre bitince orada da haber veririm.", "A quick game on your break? I'll call you there when time is up.")}</span>{picks.map((game) => <Link key={game.href} href={game.href} data-umami-event="pato-game">{game.title}</Link>)}</p>}
+    {ask && <div className={styles.ask} role="group" aria-label={t("Bildirim izni", "Notification permission")}>
+      <p>{t("Bir dahaki molada haber vereyim mi? Sekme arkadayken de duyarsın.", "Want a heads-up at the next break? You'll get it even when this tab is in the background.")}</p>
+      <div>
+        <button onClick={() => { setAsk(false); if (pushReady && matchMedia("(pointer: coarse)").matches) { void notifications(); return; } Notification.requestPermission().then((result) => { setPerm(result); say(result === "granted" ? t("Tamam. Molada haber veririm.", "Done. I'll let you know at break time.") : t("İzin verilmedi. Sesle haber veririm.", "Permission wasn't granted. I'll use sound instead.")); }).catch(() => {}); }}>{t("Evet", "Yes")}</button>
+        <button onClick={() => { setAsk(false); say(t("Peki. Zil simgesinden her zaman açabilirsin.", "Okay. You can enable it from the bell icon anytime.")); }}>{t("Şimdi değil", "Not now")}</button>
+      </div>
+    </div>}
+  </div>;
+  const donePanel = <div className={`${styles.panel} ${styles.arrive}`}>
+    <h2>{t("Bugün tarlaya vardık.", "We made it to the field.")}</h2>
+    <p>{Math.round(state.sessionFocus)} {t("dk odak", "min focus")} · {Math.round(state.sessionWalk)} {t("dk yürüyüş", "min walking")} · {state.streak} {t("gün seri", "day streak")}</p>
+    <div className={styles.actions}>
+      <button className={styles.primary} disabled={!ready || busy} onClick={main}>{t("Yeni bir çuval", "Start a new sack")} {space}</button>
+      <button className={styles.textButton} onClick={() => share().catch(() => say(t("Görsel hazırlanamadı. Tekrar dene.", "Couldn't create the image. Please retry.")))}>{t("Özeti paylaş", "Share summary")}</button>
+    </div>
+  </div>;
+  const setupPanel = <div className={`${styles.panel} ${styles.setup}`}>
+    <h2>{mode === "edit" ? t("Ritim ve oturum sayısı", "Rhythm and sessions") : t("Bugün nasıl çalışalım?", "How shall we work today?")}</h2>
+    <div className={styles.opts}>{presets(busy || !ready)}</div>
+    <div className={styles.custom}>
+      <div className={styles.line}><span>{labels.goal}</span>{stepper("goal", busy || !ready)}</div>
+      {!rhythm && customRows(busy || !ready)}
+      <label className={styles.line}><span>{t("Mola bitince otomatik devam", "Continue automatically after breaks")}<small>{t("Mola dolunca yeni oturum kendiliğinden başlar.", "When a break ends, the next session starts by itself.")}</small></span><input className={styles.sw} type="checkbox" role="switch" checked={state.settings.auto} disabled={busy || !ready} onChange={(event) => apply({ auto: event.target.checked })} /></label>
+      {(DEV || state.settings.demo) && <label className={`${styles.line} ${styles.dev}`}><span>{t("Hızlı deneme", "Quick demo")}{DEV && <span className={styles.tag}>{t("yalnızca yerelde", "local only")}</span>}<small>{t("1 dakika = 1 saniye. Bildirim gönderilmez.", "1 minute = 1 second. No push reminders.")}</small></span><input className={styles.sw} type="checkbox" role="switch" checked={state.settings.demo} disabled={busy || !ready} onChange={(event) => apply({ demo: event.target.checked })} /></label>}
+    </div>
+    <div className={styles.actions}><button className={styles.primary} data-setup-done disabled={busy || !ready} onClick={finishSetup}>{mode === "edit" ? t("Tamam", "Done") : t("Devam", "Continue")}</button></div>
+  </div>;
+  const stage = <div ref={stageRef} className={`${styles.stage} ${pip ? styles.compact : ""}`} data-tone={tone} data-phase={state.phase} data-waiting={waiting && !mode ? "true" : undefined} data-late={elapsed >= 95 * unit ? "stone" : elapsed >= 35 * unit ? "rooted" : ""}>
+    <div className={styles.top}>
+      <p className={styles.chip}>{chip}</p>
+      <p className={styles.when}>{ready && now ? <time dateTime={new Date(now).toISOString()}>{new Date(now).toLocaleDateString(locale, { day: "numeric", month: "long", weekday: "long" })} · {time(now)}</time> : " "}</p>
+      {bar}
+    </div>
+    <div className={styles.body}>
+      <div className={styles.scene}>
+        <p className={styles.bubble} aria-live="polite">{bubble}</p>
+        <button className={`${styles.character} ${styles[pose]} ${move ? styles[move] : ""}`} aria-label={t("Patatese dokun", "Say hello to the potato")} onClick={tap}><span style={drying} /></button>
+        <span className={styles.ground} aria-hidden />
+      </div>
+      {mode ? setupPanel : state.phase === "done" ? donePanel : timerPanel}
+    </div>
+    {pip && <p style={{ margin: 0, paddingBottom: 16, textAlign: "center" }}><button className={styles.textButton} onClick={() => pip.close()}>{t("Ana pencereye dön", "Back to main window")}</button></p>}
+  </div>;
+
   const today = state.stats.date === day(now) ? state.stats : { sessions: 0, focus: 0, walk: 0 };
-  const change = (key: keyof Settings, value: number | boolean) => { void act({ type: "settings", settings: { ...state.settings, [key]: value } }); };
-  // One settings table; each row opens in place and shows its current value while closed.
-  const rows = [
-    { key: "session", title: t("Seans", "Session"), value: `${state.settings.goal} × ${state.settings.focus}/${state.settings.rest} ${t("dk", "min")}`, body: <>
-      <fieldset disabled={busy || !ready || locked}><legend className={styles.sr}>{t("Süre ayarları", "Timer settings")}</legend>{([
-        ["goal", t("Oturum", "Sessions"), 1, 12, 1], ["focus", t("Odak", "Focus"), 5, 90, 5], ["rest", t("Mola", "Break"), 1, 20, 1], ["longRest", t("Uzun mola", "Long break"), 5, 30, 5],
-      ] as const).map(([key, label, min, max, step]) => <div className={styles.settingRow} key={key}><span id={`setting-${key}`}>{label}</span><div className={styles.stepper}><button aria-label={`${label} ${t("azalt", "decrease")}`} disabled={state.settings[key] <= min} onClick={() => change(key, Math.max(min, state.settings[key] - step))}>−</button><output aria-labelledby={`setting-${key}`}>{state.settings[key]}{key === "goal" ? "" : t(" dk", " min")}</output><button aria-label={`${label} ${t("artır", "increase")}`} disabled={state.settings[key] >= max} onClick={() => change(key, Math.min(max, state.settings[key] + step))}>+</button></div></div>)}
-      <label className={styles.check}><input type="checkbox" checked={state.settings.auto} onChange={(e) => change("auto", e.target.checked)} />{t("Mola bitince otomatik devam", "Continue automatically after breaks")}</label>
-      <label className={styles.check}><input type="checkbox" checked={state.settings.demo} onChange={(e) => change("demo", e.target.checked)} />{t("Hızlı deneme (1 dakika = 1 saniye)", "Quick demo (1 minute = 1 second)")}</label></fieldset>
-      <p className={styles.hint}>{estimate}. {t("Her dört oturumda uzun mola.", "A longer break every four sessions.")}{locked ? ` ${t("Süreleri değiştirmek için seansı bitir veya sıfırla.", "Finish or reset the session to change durations.")}` : ""}</p>
-      {confirmReset ? <div className={styles.confirm} role="group" aria-label={t("Seansı sıfırla", "Reset session")}>
-        <p>{t("Bu seansı sıfırlayalım mı? Bugünkü toplamların korunur.", "Reset this session? Today's totals will be kept.")}</p>
-        <div><button className={`${styles.secondary} ${styles.danger}`} disabled={busy || !ready} onClick={() => { setConfirmReset(false); setMessage(""); void act({ type: "reset" }); }}>{t("Evet, sıfırla", "Yes, reset")}</button><button className={styles.secondary} autoFocus onClick={() => setConfirmReset(false)}>{t("Vazgeç", "Cancel")}</button></div>
-      </div> : <button className={`${styles.secondary} ${styles.danger}`} disabled={busy || !ready} onClick={() => setConfirmReset(true)}>{t("Seansı sıfırla", "Reset session")}</button>}
-    </> },
-    { key: "phone", title: t("Telefon ve bildirim", "Phone & notifications"), value: paired ? t("Eşleşti", "Paired") : t("Bu cihaz", "This device"), body: <div className={styles.notification}>
-      <p>{t("iPhone'da Paylaş → Ana Ekrana Ekle; sonra simgeden aç. Android'de tarayıcı menüsünden yükleyebilirsin.", "On iPhone: Share → Add to Home Screen, then open the icon. On Android, install from the browser menu.")}</p>
-      <p>{pushReady ? t("Ekran kapalıyken de Web Push. Teslim zamanı bağlantına ve cihaz ayarlarına bağlıdır.", "Web Push works with your screen locked. Delivery depends on connectivity and device settings.") : t("Telefon bildirimleri henüz kurulmadı. Şimdilik sayaç, sayfa açıkken sesle haber verir.", "Phone notifications aren't set up yet. For now the timer alerts you with sound while the page is open.")}</p>
-      <button className={styles.secondary} onClick={notifications} disabled={busy || !ready || !pushReady}>{push ? t("Bildirim aboneliğini yenile", "Refresh notifications") : t("Bildirimleri aç", "Enable notifications")}</button>
-      <button className={styles.secondary} onClick={pair} disabled={busy || (!enabled && !paired)}>{t("Telefonla eşleştir", "Pair your phone")}</button>
-      {pairUrl && <div className={styles.pair}>{qr && <Image src={qr} width={220} height={220} unoptimized alt={t("Telefon eşleştirme QR kodu", "Phone pairing QR code")} />}<p>{t("Bu kodu yalnızca kendi cihazında aç. Bağlantı, seansını yönetme yetkisi verir.", "Open this only on your own device. The link grants control of this session.")}</p><button className={styles.secondary} onClick={() => navigator.clipboard.writeText(pairUrl).then(() => say(t("Eşleştirme bağlantısı kopyalandı.", "Pairing link copied."))).catch(() => say(t("Kopyalanamadı. QR kodu kullan.", "Couldn't copy. Use the QR code.")))}>{t("Bağlantıyı kopyala", "Copy link")}</button></div>}
-      {paired && <button className={`${styles.secondary} ${styles.danger}`} disabled={busy} onClick={disconnect}>{t("Bu cihazın eşleşmesini ve bildirimlerini kapat", "Disconnect this device and its reminders")}</button>}
-    </div> },
-  ];
-  const settings = <section className={styles.panel} aria-labelledby="pato-settings-title">
-    <p id="pato-settings-title" className="text-label text-fg-muted">{t("Ayarlar", "Settings")}</p>
-    <div className={styles.acc}>{rows.map((row) => <div key={row.key} className={styles.accRow}>
-      <h2><button id={`pato-acc-${row.key}`} className={styles.accHead} aria-expanded={openRow === row.key} aria-controls={`pato-panel-${row.key}`} onClick={() => setOpenRow(openRow === row.key ? "" : row.key)}><span>{row.title}</span><span>{row.value}<svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden><path d="m6 9 6 6 6-6" /></svg></span></button></h2>
-      <div id={`pato-panel-${row.key}`} role="region" aria-labelledby={`pato-acc-${row.key}`} className={styles.accBody} hidden={openRow !== row.key}>{row.body}</div>
-    </div>)}</div>
-    <dl className={styles.today} aria-label={t("Bugün çuvalda", "In the sack today")}>
-      <div><dt>{t("Bugün oturum", "Sessions today")}</dt><dd>{today.sessions}</dd></div>
-      <div><dt>{t("Odak", "Focus")}</dt><dd>{Math.round(today.focus)} <small>{t("dk", "min")}</small></dd></div>
-      <div><dt>{t("Yürüyüş", "Walking")}</dt><dd>{Math.round(today.walk)} <small>{t("dk", "min")}</small></dd></div>
-      <div><dt>{t("Toplam", "All time")}</dt><dd>{state.total}{state.streak > 0 ? <small> · {state.streak} {t("gün seri", "day streak")}</small> : null}</dd></div>
-    </dl>
-  </section>;
-  return <main id="main" className={`${styles.app} pt-28 pb-24 md:pt-32`}>
-    <div className="container-site flex flex-col gap-8">
+  const settled = state.phase === "done" ? goal : Math.min(goal, Math.floor(state.progress + 1e-6));
+  const side = <aside className={styles.side}>
+    <section aria-labelledby="pato-plan">
+      <header><h2 id="pato-plan">{t("Bugünün planı", "Today's plan")}</h2><span>{state.phase === "done" ? t("Vardık", "Arrived") : ready && field.at ? t(`${time(field.at)} gibi tarladayız`, `Home around ${time(field.at)}`) : ""}</span></header>
+      <p className={styles.rhythm}>{rhythmText}</p>
+      <ol className={styles.route}>{rows.map((row) => <li key={`${row.kind}${row.n}`} className={`${row.status === "done" ? styles.done : row.status === "now" ? styles.now : ""} ${row.kind === "field" ? styles.field : ""}`} aria-current={row.status === "now" ? "step" : undefined}>
+        <span className={styles.dot}>{row.kind === "field" && <Icon name="home" />}</span>
+        <time>{time(row.at)}</time>
+        <span className={styles.what}>{row.kind === "field" ? t("Tarla", "The field") : row.kind === "focus" ? `${t("Odak", "Focus")} ${row.n}` : row.long ? t("Uzun mola", "Long break") : t("Mola", "Break")}</span>
+        <span className={styles.len}>{row.kind === "field" ? "" : row.status === "now" ? t("şimdi", "now") : row.status === "done" ? t("bitti", "done") : `${Math.round(row.minutes)} ${t("dk", "min")}`}</span>
+      </li>)}</ol>
+    </section>
+    <p className={styles.today}>
+      <span className={styles.pips} aria-hidden>{Array.from({ length: goal }, (_, i) => <i key={i} className={i < settled ? styles.full : ""} />)}</span>
+      {t("Bugün", "Today")} <b>{today.sessions}</b> {t("oturum", "sessions")}, <b>{Math.round(today.focus)} {t("dk", "min")}</b> {t("odak", "focus")}, <b>{Math.round(today.walk)} {t("dk", "min")}</b> {t("yürüyüş", "walking")}.{state.total > 0 && <> {t("Toplam", "All time")} <b>{state.total}</b> {t("oturum", "sessions")}{state.streak > 0 && <>, {t("seri", "streak")} <b>{state.streak} {t("gün", "days")}</b></>}.</>}
+    </p>
+    {others}
+  </aside>;
+
+  return <main id="main" className={`${styles.app} pt-20 pb-24 md:pt-24`}>
+    <div className="container-site">
       <Link href={english ? "/en/arcade" : "/arcade"} className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"><span className={styles.backArrow}><Icon name="back" /></span>{t("Tüm oyunlar", "All games")}</Link>
-      <header className="flex flex-wrap items-end justify-between gap-4">
-        <div className="flex flex-col gap-4">
-          <p className="text-label flex items-center gap-3 text-fg-muted"><span className="text-ghost">▶</span><span aria-hidden className="text-fg-subtle">/</span><span>{t("Odak arkadaşı", "Focus companion")}</span></p>
-          <h1 className="text-h2">Pato</h1>
-          <p className="max-w-xl text-fg-muted">{t("Biraz odaklan. Biraz yürü. Kök salma.", "Focus a little. Walk a little. Don't grow roots.")}</p>
-        </div>
-        <div className={styles.tools}>
-          <span className={styles.connection}>{connection === "connected" ? t("Cihazlar eşleşti", "Devices connected") : connection === "offline" ? t("Bağlantı bekleniyor", "Waiting for connection") : connection === "connecting" ? t("Bağlanıyor…", "Connecting…") : t("Bu cihazda saklanır", "Saved on this device")}</span>
-          {pipSupported && <button aria-label={t("Köşe penceresinde aç", "Open compact window")} onClick={compact}><Icon name="window" /></button>}
-        </div>
+      <header className={styles.head}>
+        <h1>Pato</h1>
+        <p>{t("Biraz odaklan. Biraz yürü. Kök salma.", "Focus a little. Walk a little. Don't grow roots.")}</p>
       </header>
       {state.settings.demo && <p className={styles.demo}>{t("Hızlı deneme açık: 1 dakika = 1 saniye. Bildirim gönderilmez.", "Demo mode: 1 minute = 1 second. No push reminders.")}</p>}
-      <div className={styles.focusLayout}>
-        <section className={styles.card} aria-label={t("Sayaç", "Timer")}>{pip ? <div className={styles.away}><p>{t("Patates köşe penceresinde.", "Your potato is in the compact window.")}</p><button onClick={() => pip.close()}>{t("Buraya geri al", "Bring it back")}</button></div> : stage}</section>
+      <div className={styles.layout}>
+        <section className={styles.card} aria-label={t("Sayaç", "Timer")}>{pip ? <div className={styles.away}><p>{t("Patates köşe penceresinde.", "Your potato is in the compact window.")}</p><button className={styles.mini} onClick={() => pip.close()}>{t("Buraya geri al", "Bring it back")}</button></div> : stage}</section>
         {pip && createPortal(stage, pip.document.body)}
-        {settings}
+        {side}
+        <section className={styles.rules} aria-labelledby="pato-rules">
+          <h2 id="pato-rules">{t("Üç kural", "Three rules")}</h2>
+          <dl>
+            <div><dt>{t("Mola kendiliğinden başlamaz", "Breaks don't start by themselves")}</dt><dd>{t("Süre dolunca Pato bekler. Sen kalkınca mola başlar, yürüdükçe tarlaya yaklaşırsınız.", "When time is up, Pato waits. The break starts when you get up, and walking brings you both closer to the field.")}</dd></div>
+            <div><dt>{t("Yüzde 60 çizgisi", "The 60% line")}</dt><dd>{t("Sürenin %60'ı dolmadan kalkarsan oturum sayılmaz; cetveldeki çizgi orayı gösterir.", "Get up before 60% of the time and the session doesn't count; the line on the ruler marks that point.")}</dd></div>
+            <div><dt>{t("Erken dönmek serbest", "Coming back early is fine")}</dt><dd>{t("Moladan erken dönersen yol o kadar ilerler. Bir kez de 5 dakika erteleyebilirsin.", "Return early and the journey advances that much. You can also snooze once, for 5 minutes.")}</dd></div>
+          </dl>
+          <p className={styles.credit}>{t("Pofi'nin mola arkadaşlığı fikrinden ilhamla; özgün patates karakteri ve bağımsız uygulama.", "Inspired by Pofi's break companion idea, with an original potato character and independent implementation.")} <a className="underline underline-offset-4" href="https://barisozcan.com/pofi/" target="_blank" rel="noreferrer">Pofi ↗</a></p>
+        </section>
       </div>
-      <p className={styles.status} role="status">{message}</p>
-      <div className="grid gap-8 border-t border-line pt-8 md:grid-cols-[1fr_1fr]">
-        <div className="flex flex-col gap-3">
-          <p className="text-label text-fg-muted">{t("Pato kim?", "Who is Pato?")}</p>
-          <p className="text-fg-muted">{t("Bu küçük patates masana yuvarlandı. Sen çalışırken yanında bekliyor, ama çok oturursa filizleniyor. Her molada birlikte birkaç adım atıyor, tarlasına biraz daha yaklaşıyorsunuz. Son molayla eve varıyor; sen de biraz nefes almış oluyorsun.", "A little potato rolled onto your desk. It keeps you company while you work, but sprouts when it sits for too long. Each break takes you both a little closer to its field. Finish the last break and it's home, and you've had room to breathe.")}</p>
-          <p className="text-label mt-5 text-fg-muted">{t("Nasıl çalışır", "How it works")}</p>
-          <ul className="flex flex-col gap-1.5 font-mono text-sm">{[
-            t("Boşluk: başlat, kalk, devam et", "Space: start, get up, continue"),
-            t("Süre dolunca mola kendiliğinden başlamaz; kalkman gerekir", "Breaks don't start by themselves; you have to get up"),
-            t("Sürenin %60'ı dolmadan kalkarsan oturum sayılmaz", "Getting up before 60% of the time doesn't count as a session"),
-            t("Moladan erken dönersen yol o kadar ilerler", "Come back early and the journey advances that much"),
-            t("Bir kez 5 dakika erteleyebilirsin", "You can snooze once, for 5 minutes"),
-          ].map((line) => <li key={line} className="flex gap-2"><span className="text-ghost">›</span>{line}</li>)}</ul>
-          <p className="text-sm text-fg-muted">{t("Pofi'nin mola arkadaşlığı fikrinden ilhamla; özgün patates karakteri ve bağımsız uygulama.", "Inspired by Pofi's break companion idea, with an original potato character and independent implementation.")} <a className="underline underline-offset-4" href="https://barisozcan.com/pofi/" target="_blank" rel="noreferrer">Pofi ↗</a></p>
-        </div>
-        {others}
-      </div>
+      {pip && <p className={styles.status} role="status">{message}</p>}
     </div>
-    <dialog ref={introRef} className={`${styles.settings} ${styles.intro}`} aria-labelledby="pato-intro-title" onClose={() => { setIntro(false); try { localStorage.setItem(INTRO, "1"); } catch {} }}>
-      <span className={styles.introArt} aria-hidden />
-      <h2 id="pato-intro-title">{t("Bu Pato. Masana yuvarlandı.", "This is Pato. It rolled onto your desk.")}</h2>
-      <p>{t("Sen çalışırken yanında bekler. Süre dolunca birlikte kalkarsınız; her mola onu tarlasına biraz daha yaklaştırır. Çok oturursan filizlenir.", "It waits beside you while you work. When time's up you get up together; every break brings it closer to its field. Sit too long and it sprouts.")}</p>
-      <div className={styles.settingRow}><span id="pato-intro-goal">{t("Bugün kaç oturum?", "How many sessions today?")}</span><div className={styles.stepper}><button aria-label={t("Oturum azalt", "Fewer sessions")} disabled={busy || locked || state.settings.goal <= 1} onClick={() => change("goal", state.settings.goal - 1)}>−</button><output aria-labelledby="pato-intro-goal">{state.settings.goal}</output><button aria-label={t("Oturum artır", "More sessions")} disabled={busy || locked || state.settings.goal >= 12} onClick={() => change("goal", state.settings.goal + 1)}>+</button></div></div>
-      <p className={styles.hint} aria-live="polite">{estimate}</p>
-      <button className={styles.primary} disabled={busy || !ready} onClick={() => { introRef.current?.close(); if (ref.current.phase === "idle") { void go({ type: "start" }); } }}>{state.phase === "idle" ? t("Başla", "Start") : t("Tamam", "Got it")}</button>
-      {state.phase === "idle" && <button className={styles.textButton} onClick={() => introRef.current?.close()}>{t("Önce bir göz atayım", "Let me look around first")}</button>}
-    </dialog>
   </main>;
 }

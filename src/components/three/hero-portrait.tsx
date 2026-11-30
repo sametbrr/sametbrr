@@ -6,15 +6,7 @@ import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { whenBooted } from "@/components/motion/slot";
 import { cssToken, useTheme } from "@/components/ui/theme";
 import { playSound } from "@/lib/sound";
-
-type Nav = Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-
-function canRun3D() {
-  const nav = navigator as Nav;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  if (nav.connection?.saveData) return false;
-  return (nav.deviceMemory ?? 8) >= 4 && (nav.hardwareConcurrency ?? 8) >= 4;
-}
+import { canRun3D } from "./shared";
 
 type Mode = "pending" | "live" | "static";
 

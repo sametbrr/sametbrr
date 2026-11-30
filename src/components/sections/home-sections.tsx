@@ -44,7 +44,7 @@ export function MarqueeBand({ products, skills }: { products: string[]; skills: 
         items={skills.flatMap((g) => g.items)}
         reverse
         duration={60}
-        className="mt-4 font-mono text-sm text-fg-subtle"
+        className="mt-4 font-mono text-sm text-fg-muted"
       />
     </div>
   );
@@ -355,16 +355,6 @@ function CaseCard({
   );
 }
 
-/** A product part: its kind (Mobile, API…) in mono, then its name. */
-function PartChip({ name, kind }: { name: string; kind: string }) {
-  return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line-strong px-2.5 py-1 text-xs leading-none text-fg">
-      <span className="font-mono text-[0.625rem] tracking-wide text-ghost uppercase">{kind}</span>
-      {name}
-    </span>
-  );
-}
-
 /** One row per smaller product: year, name, one line, a few tags. */
 function CompactWork({ items, dict, locale }: { items: CaseStudy[]; dict: Dictionary; locale: Locale }) {
   return (
@@ -505,12 +495,12 @@ export function ArcadeTeaser({ dict, locale }: { dict: Dictionary; locale: Local
           </div>
           <Link
             href={href(locale, "/arcade/runner")}
-            aria-label={`${a.play}: ${GAMES[0].title[locale]}`}
             data-umami-event="arcade-open"
             data-umami-event-game="runner"
             data-umami-event-from="home-screen"
             className="group relative block overflow-hidden rounded-lg border border-line-strong bg-[#06120c] shadow-[0_0_80px_-24px_color-mix(in_srgb,var(--color-ghost)_45%,transparent)]"
           >
+            <span className="sr-only">{`${a.play}: ${GAMES[0].title[locale]}`}</span>
             <LazyArcadePreview slug="runner" locale={locale} />
             <div aria-hidden className="crt-overlay pointer-events-none absolute inset-0" />
             <span

@@ -39,7 +39,8 @@ export function RiseWords({ text, className }: { text: string; className?: strin
   const words = text.split(" ");
   if (reduce) return <m.span ref={ref} className={className} initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ duration: 0.16 }}>{text}</m.span>;
   return (
-    <span ref={ref} className={className} aria-label={text}>
+    <span ref={ref} className={className}>
+      <span className="sr-only">{text}</span>
       {words.map((word, i) => (
         <span key={i} aria-hidden className="inline-block overflow-hidden pb-[0.08em] align-bottom">
           <m.span

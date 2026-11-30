@@ -1,6 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 
 const LOCALE_COOKIE = "lang";
+/** Secure + Lax: never sent over plain http or on cross-site subrequests. Not httpOnly: nothing else needs it hidden. */
+const cookieOptions = { path: "/", maxAge: 60 * 60 * 24 * 365, secure: true, sameSite: "lax" } as const;
 
 /**
  * TR is served at the root (rewritten to /tr internally), EN under /en.
@@ -10,6 +12,10 @@ const LOCALE_COOKIE = "lang";
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Generated share cards keep Next's internal /tr/... address in og:image; serve it directly
+  // instead of redirecting, since some link-preview bots don't follow redirects for images.
+  if (pathname.startsWith("/tr/") && pathname.endsWith("/opengraph-image")) return NextResponse.next();
+
   if (pathname === "/tr" || pathname.startsWith("/tr/")) {
     const url = request.nextUrl.clone();
     url.pathname = pathname.slice(3) || "/";
@@ -18,7 +24,7 @@ export function proxy(request: NextRequest) {
 
   if (pathname === "/en" || pathname.startsWith("/en/")) {
     const res = NextResponse.next();
-    res.cookies.set(LOCALE_COOKIE, "en", { path: "/", maxAge: 60 * 60 * 24 * 365 });
+    res.cookies.set(LOCALE_COOKIE, "en", cookieOptions);
     return res;
   }
 
@@ -36,7 +42,7 @@ export function proxy(request: NextRequest) {
   url.pathname = `/tr${pathname === "/" ? "" : pathname}`;
   const res = NextResponse.rewrite(url);
   if (request.cookies.get(LOCALE_COOKIE)?.value !== "tr") {
-    res.cookies.set(LOCALE_COOKIE, "tr", { path: "/", maxAge: 60 * 60 * 24 * 365 });
+    res.cookies.set(LOCALE_COOKIE, "tr", cookieOptions);
   }
   return res;
 }

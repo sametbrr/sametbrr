@@ -22,11 +22,10 @@ availability:
 positioning:
   # Tek satırlık unvan: sayfa başlığı, JSON-LD jobTitle. Hero'daki roles ile aynı dili konuşur.
   role:
-    tr: Sistem Mimarı, Teknik Proje Yöneticisi & Yazılım Danışmanı
-    en: Systems Architect, Technical Project Lead & Software Consultant
+    tr: Teknik Proje Yöneticisi & Yazılım Danışmanı
+    en: Technical Project Lead & Software Consultant
   # Hero'da sırayla yuvarlanan unvanlar (ilki varsayılan, SEO için sunucuda render edilir).
   roles:
-    - { tr: Sistem Mimarı, en: Systems Architect }
     - { tr: Teknik Proje Yöneticisi, en: Technical Project Lead }
     - { tr: Yazılım Danışmanı, en: Software Consultant }
     - { tr: Ürün Geliştirici, en: Product Engineer }

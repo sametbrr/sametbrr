@@ -57,7 +57,10 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         address: { "@type": "PostalAddress", addressLocality: "İstanbul", addressCountry: "TR" },
         sameAs: profile.socials.map((s) => s.url),
         knowsAbout: getSkills().flatMap((g) => g.items),
-        alumniOf: education.map((e) => ({ "@type": "EducationalOrganization", name: e.school })),
+        // Left out when the education timeline is hidden: an empty alumniOf is flagged as invalid.
+        ...(education.length
+          ? { alumniOf: education.map((e) => ({ "@type": "EducationalOrganization", name: e.school })) }
+          : {}),
       },
       {
         "@type": "ProfessionalService",
@@ -65,7 +68,15 @@ export default async function Home({ params }: PageProps<"/[lang]">) {
         url: profile.url,
         founder: { "@id": `${profile.url}/#person` },
         areaServed: "Worldwide",
-        serviceType: getServices().map((s) => s.title[lang]),
+        // schema.org defines serviceType on Service, not ProfessionalService; list the services as offers.
+        hasOfferCatalog: {
+          "@type": "OfferCatalog",
+          name: dict.services.title,
+          itemListElement: getServices().map((s) => ({
+            "@type": "Offer",
+            itemOffered: { "@type": "Service", name: s.title[lang], description: s.summary[lang] },
+          })),
+        },
       },
     ],
   };

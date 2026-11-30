@@ -17,7 +17,7 @@ const tr = {
     soundOff: "Sessiz devam",
   },
   meta: {
-    title: "Samet Birer — Sistem Mimarı, Teknik Proje Yöneticisi & Yazılım Danışmanı",
+    title: "Samet Birer — Teknik Proje Yöneticisi & Yazılım Danışmanı",
     description:
       "Yazılım danışmanlığı, sistem mimarisi ve uçtan uca proje yönetimi. LLM-native araçlarla fikirden ölçeklenen ürüne.",
   },
@@ -212,7 +212,7 @@ const en: Dictionary = {
     soundOff: "Continue muted",
   },
   meta: {
-    title: "Samet Birer — Systems Architect, Technical Project Lead & Software Consultant",
+    title: "Samet Birer — Technical Project Lead & Software Consultant",
     description:
       "Software consulting, system architecture and end-to-end delivery. From idea to a product that scales, with LLM-native tooling.",
   },

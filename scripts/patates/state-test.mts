@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { fresh, journey, planned, transition, reminder, stateSchema } from "../../src/lib/patates/state.ts";
+import { dayPlan, fresh, journey, planned, rhythmOf, transition, reminder, stateSchema } from "../../src/lib/patates/state.ts";
 
 const start = Date.UTC(2026, 10, 16, 8), min = 60000;
 let s = fresh(start);
@@ -54,3 +54,40 @@ assert.equal(stateSchema.safeParse({ ...next, settings: { ...next.settings, focu
 const { progress: _p, autoBreak: _a, ...legacy } = next; void _p; void _a;
 assert.equal(stateSchema.parse(legacy).progress, 0, "older saved state still loads");
 console.log("Patates state checks passed: timing, snooze, early break, early return, auto break, long break, seated break, duplicate completion, rollover, reset, validation");
+
+// Day plan: a route of focus blocks and breaks ending at the field.
+{
+  const t0 = Date.UTC(2026, 10, 16, 9, 40);
+  let p = fresh(t0);
+  assert.equal(rhythmOf(p.settings), "klasik");
+  let rows = dayPlan(p, t0);
+  assert.equal(rows.length, 9); assert.equal(rows[0].at, t0); assert.equal(rows[0].status, "next");
+  assert.equal(rows[7].long, true, "the fourth break is the long one");
+  assert.equal(rows[8].at, t0 + planned(p.settings) * min, "arrival matches the estimated total");
+  p = transition(p, { type: "start" }, t0);
+  rows = dayPlan(p, t0 + 5 * min);
+  assert.equal(rows[0].status, "now"); assert.equal(rows[1].at, p.end, "the break is expected when the block ends");
+  // Running over: everything after the current block shifts to "now".
+  assert.equal(dayPlan(p, p.end + 7 * min)[1].at, p.end + 7 * min);
+  p = transition(p, { type: "break" }, p.end);
+  rows = dayPlan(p, p.start + min);
+  assert.equal(rows[0].status, "done"); assert.equal(rows[0].at, null); assert.equal(rows[1].status, "now"); assert.equal(rows[1].at, p.start);
+  assert.equal(rows[2].at, p.end); assert.equal(rows[2].status, "next");
+  p = transition(p, { type: "resume" }, p.end);
+  rows = dayPlan(p, p.start);
+  assert.deepEqual(rows.slice(0, 3).map((r) => r.status), ["done", "done", "now"]);
+  assert.equal(rhythmOf({ ...p.settings, focus: 30 }), null);
+}
+
+// The long break comes every Nth session, as set; a saved state without the setting keeps "every 4th".
+{
+  const t0 = Date.UTC(2026, 10, 16, 9), old = JSON.parse(JSON.stringify(fresh(t0)));
+  delete old.settings.longEvery;
+  assert.equal(stateSchema.parse(old).settings.longEvery, 4);
+  let p = fresh(t0); p.settings.longEvery = 2;
+  assert.deepEqual(dayPlan(p, t0).filter((r) => r.kind === "break").map((r) => r.long), [false, true, false, true]);
+  assert.equal(planned(p.settings), 4 * 25 + 2 * 5 + 2 * 15);
+  p = transition(p, { type: "start" }, t0); p = transition(p, { type: "break" }, p.end); p = transition(p, { type: "resume" }, p.end);
+  p = transition(p, { type: "break" }, p.end);
+  assert.equal(p.end - p.start, 15 * min, "second break is the long one");
+}

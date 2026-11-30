@@ -1,0 +1,17 @@
+{
+  "id": "/patates-cuvali/en",
+  "name": "Pato",
+  "short_name": "Pato",
+  "description": "Focus a little, walk a little. Walk the potato back to its field.",
+  "lang": "en",
+  "start_url": "/en/pato",
+  "scope": "/en/",
+  "display": "standalone",
+  "background_color": "#f6f6f2",
+  "theme_color": "#f6f6f2",
+  "icons": [
+    { "src": "/patates-cuvali/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/patates-cuvali/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/patates-cuvali/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

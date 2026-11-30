@@ -75,7 +75,8 @@ export interface Game {
   dispose?(): void;
 }
 
-export type GameFactory = (host: GameHost, opts: { demo: boolean; locale: "tr" | "en" }) => Game;
+/** `endless`: the Konami cheat, a hit costs no life. */
+export type GameFactory = (host: GameHost, opts: { demo: boolean; locale: "tr" | "en"; endless?: boolean }) => Game;
 
 /** Fixed 60 Hz simulation with a render on every animation frame. */
 export function runLoop(step: (dt: number) => void, render: () => void) {

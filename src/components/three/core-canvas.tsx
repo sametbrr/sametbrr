@@ -3,16 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useReducedMotion } from "@/lib/use-reduced-motion";
 import { cssToken, useTheme } from "@/components/ui/theme";
-
-type Nav = Navigator & { deviceMemory?: number; connection?: { saveData?: boolean } };
-
-function canRun3D() {
-  const nav = navigator as Nav;
-  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
-  if (nav.connection?.saveData) return false;
-  if ((nav.deviceMemory ?? 8) < 4 || (nav.hardwareConcurrency ?? 8) < 4) return false;
-  return true;
-}
+import { canRun3D } from "./shared";
 
 /**
  * Model Core canvas: the static poster is server-rendered as `children`;

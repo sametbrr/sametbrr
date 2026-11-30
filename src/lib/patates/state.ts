@@ -5,10 +5,12 @@ export const settingsSchema = z.object({
   focus: z.number().int().min(5).max(90),
   rest: z.number().int().min(1).max(20),
   longRest: z.number().int().min(5).max(30),
+  // A long break follows every Nth counted session. Older saved states have no value: 4, as before.
+  longEvery: z.number().int().min(2).max(8).default(4),
   auto: z.boolean(),
   demo: z.boolean(),
 });
-export const defaults = { goal: 4, focus: 25, rest: 5, longRest: 15, auto: false, demo: false };
+export const defaults = { goal: 4, focus: 25, rest: 5, longRest: 15, longEvery: 4, auto: false, demo: false };
 const statsSchema = z.object({ date: z.string().max(10), sessions: z.number().min(0), focus: z.number().min(0), walk: z.number().min(0) });
 /** A focus block counts as a session once at least this share of it was worked. */
 export const COUNTED = 0.6;
@@ -32,7 +34,7 @@ export function fresh(now = Date.now()): FocusState {
 /** Planned length of a whole session in minutes, including the long breaks. */
 export function planned(settings: Settings) {
   let total = settings.goal * settings.focus;
-  for (let i = 1; i <= settings.goal; i++) total += i % 4 === 0 ? settings.longRest : settings.rest;
+  for (let i = 1; i <= settings.goal; i++) total += i % settings.longEvery === 0 ? settings.longRest : settings.rest;
   return total;
 }
 /** Minutes of the current break already taken, capped at its planned length. */
@@ -42,6 +44,45 @@ export function walkedSoFar(s: FocusState, now: number) {
 /** Journey position including the break in progress. */
 export function journey(s: FocusState, now: number) {
   return Math.min(s.settings.goal, s.progress + Math.min(1, walkedSoFar(s, now) / s.settings.rest));
+}
+/** Ready-made rhythms offered beside "custom". */
+export const rhythms = {
+  klasik: { focus: 25, rest: 5, longRest: 15, longEvery: 4 },
+  derin: { focus: 50, rest: 10, longRest: 30, longEvery: 4 },
+} as const;
+export type RhythmKey = keyof typeof rhythms;
+export const rhythmOf = (s: Settings) => (Object.keys(rhythms) as RhythmKey[]).find((k) => rhythms[k].focus === s.focus && rhythms[k].rest === s.rest && rhythms[k].longRest === s.longRest && rhythms[k].longEvery === s.longEvery) ?? null;
+
+export type PlanRow = { kind: "focus" | "break" | "field"; n: number; long: boolean; minutes: number; at: number | null; status: "done" | "now" | "next" };
+/**
+ * The day as a route: every focus block, its break, then the field. Finished rows carry no time
+ * (it isn't recorded) and future times are estimates, since a break only starts when the user gets up.
+ */
+export function dayPlan(s: FocusState, now: number): PlanRow[] {
+  const unit = minute(s), { goal, focus, rest, longRest, longEvery } = s.settings, rows: PlanRow[] = [];
+  const finished = s.phase === "done";
+  const donePairs = finished ? goal : Math.min(goal - 1, Math.floor(s.progress + 1e-6));
+  let t = now, round = s.round;
+  for (let j = 0; j < goal; j++) {
+    const n = j + 1;
+    if (j < donePairs) {
+      const long = n % longEvery === 0;
+      rows.push({ kind: "focus", n, long: false, minutes: focus, at: null, status: "done" }, { kind: "break", n, long, minutes: long ? longRest : rest, at: null, status: "done" });
+    } else if (j === donePairs && s.phase === "break") {
+      const minutes = (s.end - s.start) / unit;
+      rows.push({ kind: "focus", n, long: false, minutes: focus, at: null, status: "done" }, { kind: "break", n, long: minutes > rest + 1e-6, minutes, at: s.start, status: "now" });
+      t = Math.max(s.end, now);
+    } else {
+      const running = j === donePairs && s.phase === "focus";
+      rows.push({ kind: "focus", n, long: false, minutes: focus, at: running ? s.start : t, status: running ? "now" : "next" });
+      t = running ? Math.max(s.end, now) : t + focus * unit;
+      const long = ++round % longEvery === 0;
+      rows.push({ kind: "break", n, long, minutes: long ? longRest : rest, at: t, status: "next" });
+      t += (long ? longRest : rest) * unit;
+    }
+  }
+  rows.push({ kind: "field", n: goal, long: false, minutes: 0, at: finished ? null : t, status: finished ? "done" : "next" });
+  return rows;
 }
 export type Action =
   | { type: "start" | "resume" | "postpone" | "reset" | "quiet" | "seated" }
@@ -70,7 +111,7 @@ export function transition(input: FocusState, action: Action, now: number): Focu
       if (s.lastDay !== today) s.streak = s.lastDay === yesterday ? s.streak + 1 : 1;
       s.lastDay = today;
     }
-    const long = counted && s.round % 4 === 0;
+    const long = counted && s.round % s.settings.longEvery === 0;
     s.phase = "break"; s.start = at; s.end = at + (long ? s.settings.longRest : s.settings.rest) * unit;
     s.seated = !!action.seated; s.autoBreak = !!action.auto;
   }
@@ -90,4 +131,5 @@ export function reminder(s: FocusState) {
     ? { due: Math.max(s.end - (s.phase === "focus" ? 30000 : 0), s.quietUntil), body: s.phase === "focus" ? "Mola hazır. Birlikte birkaç adım atalım." : "Mola tamamlandı. Hazır olduğunda devam edelim." }
     : null;
 }
-export const reminderOffsets = [-0.5, 0, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120];
+/** Minutes around the end of a session: one early heads-up, then the alarm, repeated while unanswered. */
+export const reminderOffsets = [-0.5, 0, 1, 2, 5, 10, 15, 20, 25, 30, 45, 60, 90, 120];

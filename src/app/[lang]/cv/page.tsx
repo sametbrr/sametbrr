@@ -12,6 +12,8 @@ import {
   getProfile,
   getSkills,
 } from "@/lib/content/load";
+import { JsonLd } from "@/components/ui/json-ld";
+import { absoluteUrl, breadcrumbs, fullTitle, pageMetadata, personId } from "@/lib/seo";
 
 /** The same reference-layout document is shown here and exported by pnpm cv:pdf. */
 export async function generateMetadata({ params }: PageProps<"/[lang]/cv">): Promise<Metadata> {
@@ -19,7 +21,10 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/cv">): Pro
   if (!hasLocale(lang)) return {};
   return {
     title: getDictionary(lang).cv.title,
-    alternates: { canonical: href(lang, "/cv"), languages: { tr: href("tr", "/cv"), en: href("en", "/cv") } },
+    ...pageMetadata(lang, "/cv", {
+      title: fullTitle(getDictionary(lang).cv.title),
+      description: getDictionary(lang).meta.description,
+    }),
   };
 }
 
@@ -172,6 +177,19 @@ export default async function CvPage({ params }: PageProps<"/[lang]/cv">) {
           <footer className="cv-document-footer"><a href={profile.url}>{host(profile.url)}</a></footer>
         </article>
       </div>
+      <JsonLd
+        graph={[
+          {
+            "@type": "ProfilePage",
+            "@id": `${absoluteUrl(lang, "/cv")}#page`,
+            url: absoluteUrl(lang, "/cv"),
+            name: dict.cv.title,
+            inLanguage: lang,
+            mainEntity: { "@id": personId() },
+          },
+          breadcrumbs(lang, [{ name: dict.cv.title, path: "/cv" }]),
+        ]}
+      />
     </main>
   );
 }

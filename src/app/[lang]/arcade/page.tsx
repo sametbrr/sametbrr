@@ -3,10 +3,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GAMES } from "@/components/arcade/catalog";
 import { LazyArcadePreview } from "@/components/arcade/lazy";
+import { BreakNotice } from "@/components/patates/break-notice";
 import { PatoTeaser } from "@/components/sections/pato-teaser";
 import { ArrowIcon, Label, Tag } from "@/components/ui/primitives";
 import { hasLocale, href } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
+import { JsonLd } from "@/components/ui/json-ld";
+import { absoluteUrl, breadcrumbs, fullTitle, pageMetadata, personId } from "@/lib/seo";
 import { SiteNav } from "../site-nav";
 
 export async function generateMetadata({ params }: PageProps<"/[lang]/arcade">): Promise<Metadata> {
@@ -16,10 +19,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/arcade">):
   return {
     title: dict.arcade.label,
     description: dict.arcade.metaDescription,
-    alternates: {
-      canonical: href(lang, "/arcade"),
-      languages: { tr: href("tr", "/arcade"), en: href("en", "/arcade") },
-    },
+    ...pageMetadata(lang, "/arcade", { title: fullTitle(dict.arcade.label), description: dict.arcade.metaDescription }),
   };
 }
 
@@ -31,10 +31,10 @@ export default async function ArcadePage({ params }: PageProps<"/[lang]/arcade">
   return (
     <>
       <SiteNav locale={lang} path="/arcade" onHome={false} />
-      <main id="main" className="pt-32 pb-24">
-        <header className="container-site flex flex-col gap-6 pb-14">
+      <main id="main" className="pt-20 pb-24 md:pt-24">
+        <header className="container-site flex flex-col gap-5 pb-10">
           <Label index="▶">{dict.arcade.label}</Label>
-          <h1 className="text-display max-w-4xl text-balance">{dict.arcade.title}</h1>
+          <h1 className="text-h2 max-w-4xl text-balance">{dict.arcade.title}</h1>
           <p className="max-w-2xl text-lg text-fg-muted">{dict.arcade.text}</p>
         </header>
         <PatoTeaser locale={lang} source="arcade-card" className="pb-10 md:pb-14" />
@@ -69,6 +69,22 @@ export default async function ArcadePage({ params }: PageProps<"/[lang]/arcade">
         </ul>
         <p className="container-site mt-12 font-mono text-xs text-fg-subtle">{dict.arcade.konami}</p>
       </main>
+      <BreakNotice english={lang === "en"} patoHref={href(lang, "/pato")} />
+      <JsonLd
+        graph={[
+          {
+            "@type": "CollectionPage",
+            "@id": `${absoluteUrl(lang, "/arcade")}#page`,
+            url: absoluteUrl(lang, "/arcade"),
+            name: dict.arcade.label,
+            description: dict.arcade.metaDescription,
+            inLanguage: lang,
+            author: { "@id": personId() },
+            hasPart: GAMES.map((g) => ({ "@id": `${absoluteUrl(lang, `/arcade/${g.slug}`)}#game` })),
+          },
+          breadcrumbs(lang, [{ name: dict.arcade.label, path: "/arcade" }]),
+        ]}
+      />
     </>
   );
 }

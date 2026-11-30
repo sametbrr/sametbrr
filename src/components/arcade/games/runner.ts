@@ -281,7 +281,7 @@ const TEXT = {
   en: { coin: "COIN", time: "TIME", clear: "DEPLOY OK!", level: "LEVEL" },
 };
 
-export const createRunner: GameFactory = (host, { demo, locale }) => {
+export const createRunner: GameFactory = (host, { demo, locale, endless }) => {
   const text = TEXT[locale];
   const outfit = (hoodie: string) => {
     const colors = { h: hoodie, s: "#f1c27d", e: PAL.black, p: PAL.quantum, w: PAL.ice, d: PAL.black };
@@ -516,7 +516,7 @@ export const createRunner: GameFactory = (host, { demo, locale }) => {
       p.vy += 900 * dt;
       p.y += p.vy * dt;
       if (phaseT > 1.8) {
-        if (!demo) lives--;
+        if (!demo && !endless) lives--;
         report();
         if (lives <= 0) {
           phase = "over";

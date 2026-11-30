@@ -47,7 +47,7 @@ const TEXT = {
   en: { bugs: "BUGS", fire: "FIRE!", level: "LEVEL" },
 };
 
-export const createBreakout: GameFactory = (host, { demo, locale }) => {
+export const createBreakout: GameFactory = (host, { demo, locale, endless }) => {
   const text = TEXT[locale];
   const fx = new Effects();
   const music = createMusic(MUSIC);
@@ -207,7 +207,7 @@ export const createBreakout: GameFactory = (host, { demo, locale }) => {
     }
     balls = balls.filter((b) => b.y < H + 4);
     if (!balls.length) {
-      if (!demo) lives--;
+      if (!demo && !endless) lives--;
       play("die");
       if (!host.reduceMotion) shake = 0.25;
       wide = 0;

@@ -10,6 +10,8 @@ import { ArrowIcon, ArrowUpRight, Label, Tag } from "@/components/ui/primitives"
 import { hasLocale, href, locales } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getCaseStudy, getDetailedCaseStudies } from "@/lib/content/load";
+import { JsonLd } from "@/components/ui/json-ld";
+import { absoluteUrl, breadcrumbs, fullTitle, pageMetadata, personId } from "@/lib/seo";
 import { SiteNav } from "../../site-nav";
 
 export const dynamicParams = false;
@@ -30,10 +32,11 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/work/[slug
   return {
     title: study.title,
     description: study.tagline?.[lang],
-    alternates: {
-      canonical: href(lang, `/work/${slug}`),
-      languages: { tr: href("tr", `/work/${slug}`), en: href("en", `/work/${slug}`) },
-    },
+    ...pageMetadata(lang, `/work/${slug}`, {
+      title: fullTitle(study.title),
+      description: study.tagline?.[lang],
+      type: "article",
+    }),
   };
 }
 
@@ -49,9 +52,9 @@ export default async function CaseStudyPage({ params }: PageProps<"/[lang]/work/
   return (
     <>
       <SiteNav locale={lang} path={`/work/${slug}`} onHome={false} />
-      <main id="main" className="pt-32">
+      <main id="main" className="pt-20 md:pt-24">
         <article>
-          <header className="container-site flex flex-col gap-8 pb-16">
+          <header className="container-site flex flex-col gap-6 pb-12">
             <Link
               href={`${href(lang)}#work`}
               className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"
@@ -261,6 +264,22 @@ export default async function CaseStudyPage({ params }: PageProps<"/[lang]/work/
           </Link>
         </nav>
       </main>
+      <JsonLd
+        graph={[
+          {
+            "@type": "CreativeWork",
+            "@id": `${absoluteUrl(lang, `/work/${slug}`)}#work`,
+            name: study.title,
+            description: study.tagline?.[lang],
+            url: absoluteUrl(lang, `/work/${slug}`),
+            inLanguage: lang,
+            author: { "@id": personId() },
+            ...(study.url ? { sameAs: study.url } : {}),
+            ...(study.stack.length ? { keywords: study.stack.join(", ") } : {}),
+          },
+          breadcrumbs(lang, [{ name: study.title, path: `/work/${slug}` }]),
+        ]}
+      />
     </>
   );
 }

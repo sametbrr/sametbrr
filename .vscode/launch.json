@@ -1,0 +1,21 @@
+{
+  // Ad düzeni diğer projelerle aynı: "<Uygulama> [<kip>]". [local] → next dev (:3000).
+  //
+  // type: "node-terminal": komut JS Debug Terminal'de çalışır, o terminalden doğan tüm
+  // node süreçlerine (next'in worker'ları dahil) debugger bağlanır.
+  // serverReadyAction: sunucu hazır olunca adres varsayılan tarayıcıda açılır.
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Web [local]",
+      "type": "node-terminal",
+      "request": "launch",
+      "command": "pnpm dev",
+      "cwd": "${workspaceFolder}",
+      "serverReadyAction": {
+        "action": "openExternally",
+        "pattern": "Local:\\s+(https?://\\S+)"
+      }
+    }
+  ]
+}

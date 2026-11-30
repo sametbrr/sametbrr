@@ -51,7 +51,7 @@ export function buildLlmsTxt({ full }: { full: boolean }) {
     "",
     "## Services",
     "",
-    ...getServices().map((s) => `- ${s.title.en}: ${s.summary.en}`),
+    ...getServices().map((s) => `- [${s.title.en}](${url("/")}#services): ${s.summary.en}`),
     "",
     "## Open source",
     "",

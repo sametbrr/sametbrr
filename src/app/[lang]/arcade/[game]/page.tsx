@@ -3,9 +3,12 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { GAMES, getGame } from "@/components/arcade/catalog";
 import { LazyArcadePlayer } from "@/components/arcade/lazy";
+import { BreakNotice } from "@/components/patates/break-notice";
 import { ArrowIcon, Label, Tag } from "@/components/ui/primitives";
 import { hasLocale, href, locales } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
+import { JsonLd } from "@/components/ui/json-ld";
+import { absoluteUrl, breadcrumbs, fullTitle, pageMetadata, personId } from "@/lib/seo";
 import { SiteNav } from "../../site-nav";
 
 export const dynamicParams = false;
@@ -19,10 +22,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/arcade/[ga
   return {
     title: `${game.title[lang]} · Arcade`,
     description: game.summary[lang],
-    alternates: {
-      canonical: href(lang, `/arcade/${slug}`),
-      languages: { tr: href("tr", `/arcade/${slug}`), en: href("en", `/arcade/${slug}`) },
-    },
+    ...pageMetadata(lang, `/arcade/${slug}`, { title: fullTitle(`${game.title[lang]} · Arcade`), description: game.summary[lang] }),
   };
 }
 
@@ -37,8 +37,8 @@ export default async function GamePage({ params }: PageProps<"/[lang]/arcade/[ga
   return (
     <>
       <SiteNav locale={lang} path={`/arcade/${slug}`} onHome={false} />
-      <main id="main" className="pt-28 pb-24 md:pt-32">
-        <div className="container-site flex flex-col gap-8">
+      <main id="main" className="pt-20 pb-24 md:pt-24">
+        <div className="container-site flex flex-col gap-6">
           <Link
             href={href(lang, "/arcade")}
             className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"
@@ -47,9 +47,9 @@ export default async function GamePage({ params }: PageProps<"/[lang]/arcade/[ga
             {a.back}
           </Link>
           <header className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-col gap-4">
+            <div className="flex flex-col gap-3">
               <Label index="▶">{a.label}</Label>
-              <h1 className="text-h2">{game.title[lang]}</h1>
+              <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{game.title[lang]}</h1>
             </div>
             <Tag tone="ghost">{game.genre[lang]}</Tag>
           </header>
@@ -113,6 +113,27 @@ export default async function GamePage({ params }: PageProps<"/[lang]/arcade/[ga
           </div>
         </div>
       </main>
+      <BreakNotice english={lang === "en"} patoHref={href(lang, "/pato")} />
+      <JsonLd
+        graph={[
+          {
+            "@type": "VideoGame",
+            "@id": `${absoluteUrl(lang, `/arcade/${slug}`)}#game`,
+            name: game.title[lang],
+            description: game.summary[lang],
+            url: absoluteUrl(lang, `/arcade/${slug}`),
+            genre: game.genre[lang],
+            gamePlatform: "Web browser",
+            playMode: "SinglePlayer",
+            inLanguage: lang,
+            author: { "@id": personId() },
+          },
+          breadcrumbs(lang, [
+            { name: a.label, path: "/arcade" },
+            { name: game.title[lang], path: `/arcade/${slug}` },
+          ]),
+        ]}
+      />
     </>
   );
 }

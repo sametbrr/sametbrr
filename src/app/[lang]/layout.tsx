@@ -12,7 +12,8 @@ import Script from "next/script";
 import { BootScreen } from "@/components/sections/boot-screen";
 import { bootInitScript, themeInitScript } from "@/lib/init-scripts";
 import "slot-text/style.css";
-import { hasLocale, href, locales } from "@/i18n/config";
+import { hasLocale, locales } from "@/i18n/config";
+import { pageMetadata } from "@/lib/seo";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getProfile } from "@/lib/content/load";
 import "../globals.css";
@@ -39,18 +40,7 @@ export async function generateMetadata({ params }: LayoutProps<"/[lang]">): Prom
     title: { default: dict.meta.title, template: `%s — ${profile.name}` },
     description: dict.meta.description,
     authors: [{ name: profile.name, url: profile.url }],
-    alternates: {
-      canonical: href(lang),
-      languages: { tr: href("tr"), en: href("en"), "x-default": href("tr") },
-    },
-    openGraph: {
-      type: "website",
-      siteName: profile.name,
-      locale: lang === "tr" ? "tr_TR" : "en_US",
-      title: dict.meta.title,
-      description: dict.meta.description,
-    },
-    twitter: { card: "summary_large_image", creator: "@sametbrr" },
+    ...pageMetadata(lang, "/", { title: dict.meta.title, description: dict.meta.description }),
   };
 }
 
@@ -75,7 +65,7 @@ export default async function RootLayout({ children, params }: LayoutProps<"/[la
         </a>
         <BootScreen name={profile.name} year={new Date().getFullYear()} dict={dict.boot} />
         <SoundEffects />
-        <KonamiCode target={href(lang, "/arcade/runner")} />
+        <KonamiCode english={lang === "en"} />
         <AnalyticsClicks />
         <Script
           src={UMAMI.src}

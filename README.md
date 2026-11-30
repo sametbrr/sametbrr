@@ -3,7 +3,7 @@
 
 # Samet Birer
 
-### Systems Architect · Technical Project Lead · Software Consultant · Product Engineer
+### Technical Project Lead · Software Consultant · Product Engineer
 
 **System Architecture, End‑to‑End Delivery & Software Consulting**
 

@@ -34,3 +34,16 @@ export function createFrameProbe({ warmup = 10, samples = 40, budgetMs = 50 } = 
     return median > budgetMs ? "fail" : "ok";
   };
 }
+
+type Nav = Navigator & { deviceMemory?: number; connection?: { saveData?: boolean }; brave?: unknown };
+
+/** Cheap check before the three.js chunk is fetched: reduced motion, data saver, weak devices. */
+export function canRun3D() {
+  const nav = navigator as Nav;
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return false;
+  if (nav.connection?.saveData) return false;
+  // Brave's fingerprinting protection reports randomised, lowered core and memory counts, so they
+  // say nothing about the device. The scenes still refuse software renderers on their own.
+  if (nav.brave) return true;
+  return (nav.deviceMemory ?? 8) >= 4 && (nav.hardwareConcurrency ?? 8) >= 4;
+}

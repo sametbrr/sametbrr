@@ -13,9 +13,10 @@ export function WordReveal({ text, className }: { text: string; className?: stri
   if (reduce) return <m.p ref={ref} className={className} initial={{ opacity: 0 }} whileInView={{ opacity: 1 }} viewport={{ once: true }} transition={{ duration: 0.16 }}>{text}</m.p>;
 
   return (
-    <p ref={ref} className={className} aria-label={text}>
+    <p ref={ref} className={className}>
+      <span className="sr-only">{text}</span>
       {words.map((word, i) => (
-        <span key={i}>
+        <span key={i} aria-hidden>
           <Word progress={scrollYProgress} range={[i / words.length, (i + 1) / words.length]}>
             {word}
           </Word>{" "}
