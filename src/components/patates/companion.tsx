@@ -34,6 +34,9 @@ const ICONS = {
   bell: "M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15L6 16zM10 21h4",
   phone: "M9.2 2.5h5.6A2.2 2.2 0 0 1 17 4.7v14.6a2.2 2.2 0 0 1-2.2 2.2H9.2A2.2 2.2 0 0 1 7 19.3V4.7a2.2 2.2 0 0 1 2.2-2.2zM11 18.5h2",
   reset: "M4.5 12a7.5 7.5 0 1 0 2.4-5.5M4 4.5V9h4.5", edit: "M4 20h4L19.5 8.5l-4-4L4 16v4zM13.5 6.5l4 4", home: "M4 20V10l8-5 8 5v10H4zm5 0v-6h6v6M12 5V2",
+  desk: "M4 5h16v10H4zM9 19h6M12 15v4", walk: "M13 3.5a1.5 1.5 0 1 1 0 3 1.5 1.5 0 0 1 0-3zM9.5 9.5 7 11v3M10 21l2-6-2.5-2.5 1-4.5 3 2.5 3 1M12.5 15.5l3 1.5 1 4",
+  game: "M7 8h10a4 4 0 0 1 4 4v2a3 3 0 0 1-5.4 1.8L15 15H9l-.6.8A3 3 0 0 1 3 14v-2a4 4 0 0 1 4-4zM8 10.5v3M6.5 12h3M15.5 12h.01M17.5 12h.01",
+  snooze: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16zM12 8v4l2.5 2", share: "M12 15V4M8 7.5 12 4l4 3.5M5 12v7h14v-7",
 };
 function Icon({ name }: { name: keyof typeof ICONS }) {
   return <svg viewBox="0 0 24 24" className={styles.icon} aria-hidden><path d={ICONS[name]} /></svg>;
@@ -367,9 +370,10 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
     if (lastTap.current.length === 1) say(t("Çuval gibi oturmayalım, olur mu?", "Let's not sit here like a sack of potatoes."));
   }
   const unit = minute(state), locale = english ? "en-GB" : "tr-TR";
-  const remaining = Math.max(0, state.end - now), overdue = state.phase === "focus" && now >= state.end;
+  // The clock can lag a beat behind a fresh start; never show more than the block itself.
+  const remaining = Math.min(Math.max(0, state.end - state.start), Math.max(0, state.end - now)), overdue = state.phase === "focus" && now >= state.end;
   const elapsed = overdue ? Math.max(0, now - state.end) : 0;
-  const seconds = Math.max(0, Math.ceil((state.phase === "idle" ? state.settings.focus * unit : overdue ? elapsed : remaining) / unit * 60));
+  const seconds = Math.max(0, Math.ceil((state.phase === "idle" ? state.settings.focus * unit : overdue ? elapsed : remaining) / unit * 60 - 1e-6));
   const clock = `${overdue ? "+" : ""}${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   const ticking = ready && (state.phase === "focus" || state.phase === "break");
   useEffect(() => {
@@ -515,15 +519,17 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
       <button className={`${styles.primary} ${(state.phase === "focus" && !overdue) || (state.phase === "break" && !breakOver) ? styles.calm : ""}`} disabled={!ready || busy} onClick={main}>
         {state.phase === "focus" ? t("Kalk, biraz yürü", "Get up and walk") : state.phase === "break" ? breakOver ? t("Devam et", "Continue") : t("Molayı bitir, devam et", "End break and continue") : state.round || state.progress ? t("Devam et", "Continue") : t("Odaklanmaya başla", "Start focusing")} {space}
       </button>
-      {state.phase === "focus" && <button className={styles.textButton} disabled={busy} onClick={() => { void go({ type: "break", seated: true }); }}>{t("Masada esneyeceğim", "I'll stretch at my desk")}</button>}
-      {state.phase === "break" && !breakOver && <button className={styles.textButton} disabled={busy} aria-pressed={state.seated} onClick={() => { setMessage(""); void act({ type: "seated" }); }}>{state.seated ? t("Kalkıp yürüyeceğim", "I'll get up and walk") : t("Bu molada masadayım", "I'm staying at my desk")}</button>}
-      {overdue && !state.postponed && <button className={styles.textButton} disabled={busy} onClick={() => { void act({ type: "postpone" }).then((next) => { if (next?.postponed) setMessage(t("Beş dakika daha. Sonra kalkıyoruz, söz mü?", "Five more minutes. Then we get up, deal?")); }); }}>{t("5 dk ertele, bir kez", "Snooze 5 min, once")}</button>}
+      <div className={styles.more}>
+      {state.phase === "focus" && <button className={styles.textButton} disabled={busy} onClick={() => { void go({ type: "break", seated: true }); }}><Icon name="desk" />{t("Masada esneyeceğim", "I'll stretch at my desk")}</button>}
+      {state.phase === "break" && !breakOver && <button className={styles.textButton} disabled={busy} aria-pressed={state.seated} onClick={() => { setMessage(""); void act({ type: "seated" }); }}><Icon name={state.seated ? "walk" : "desk"} />{state.seated ? t("Kalkıp yürüyeceğim", "I'll get up and walk") : t("Bu molada masadayım", "I'm staying at my desk")}</button>}
+      {overdue && !state.postponed && <button className={styles.textButton} disabled={busy} onClick={() => { void act({ type: "postpone" }).then((next) => { if (next?.postponed) setMessage(t("Beş dakika daha. Sonra kalkıyoruz, söz mü?", "Five more minutes. Then we get up, deal?")); }); }}><Icon name="snooze" />{t("5 dk ertele, bir kez", "Snooze 5 min, once")}</button>}
       {/* Take the break in the arcade: it starts seated and the arcade calls you back when it ends. */}
-      {state.phase === "focus" && !pip && <button className={`${styles.textButton} ${styles.wide}`} disabled={busy} data-umami-event="pato-game" onClick={() => { void go({ type: "break", seated: true }).then((next) => { if (next?.phase === "break") router.push(english ? "/en/arcade" : "/arcade"); }); }}>{t("Molada bir oyun", "A game for the break")}</button>}
+      {state.phase === "focus" && !pip && <button className={styles.textButton} disabled={busy} data-umami-event="pato-game" onClick={() => { void go({ type: "break", seated: true }).then((next) => { if (next?.phase === "break") router.push(english ? "/en/arcade" : "/arcade"); }); }}><Icon name="game" />{t("Molada bir oyun", "A game for the break")}</button>}
+      </div>
     </div>
     {nextText && <p className={styles.next}><b>{t("Sonra", "Next")}</b><span>{nextText}</span></p>}
     </div>
-    {state.phase === "break" && !breakOver && !pip && picks.length > 0 && <p className={styles.play}><span>{t("Molada kısa bir oyun? Süre bitince orada da haber veririm.", "A quick game on your break? I'll call you there when time is up.")}</span>{picks.map((game) => <Link key={game.href} href={game.href} data-umami-event="pato-game">{game.title}</Link>)}</p>}
+    {state.phase === "break" && !breakOver && !pip && picks.length > 0 && <p className={styles.play}><span><Icon name="game" />{t("Molada kısa bir oyun? Süre bitince orada da haber veririm.", "A quick game on your break? I'll call you there when time is up.")}</span>{picks.map((game) => <Link key={game.href} href={game.href} data-umami-event="pato-game">{game.title}</Link>)}</p>}
     {ask && <div className={styles.ask} role="group" aria-label={t("Bildirim izni", "Notification permission")}>
       <p>{t("Bir dahaki molada haber vereyim mi? Sekme arkadayken de duyarsın.", "Want a heads-up at the next break? You'll get it even when this tab is in the background.")}</p>
       <div>
@@ -537,7 +543,7 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
     <p>{Math.round(state.sessionFocus)} {t("dk odak", "min focus")} · {Math.round(state.sessionWalk)} {t("dk yürüyüş", "min walking")} · {state.streak} {t("gün seri", "day streak")}</p>
     <div className={styles.actions}>
       <button className={styles.primary} disabled={!ready || busy} onClick={main}>{t("Yeni bir çuval", "Start a new sack")} {space}</button>
-      <button className={styles.textButton} onClick={() => share().catch(() => say(t("Görsel hazırlanamadı. Tekrar dene.", "Couldn't create the image. Please retry.")))}>{t("Özeti paylaş", "Share summary")}</button>
+      <button className={styles.textButton} onClick={() => share().catch(() => say(t("Görsel hazırlanamadı. Tekrar dene.", "Couldn't create the image. Please retry.")))}><Icon name="share" />{t("Özeti paylaş", "Share summary")}</button>
     </div>
   </div>;
   const setupPanel = <div className={`${styles.panel} ${styles.setup}`}>
@@ -565,7 +571,7 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
       </div>
       {mode ? setupPanel : state.phase === "done" ? donePanel : timerPanel}
     </div>
-    {pip && <p style={{ margin: 0, paddingBottom: 16, textAlign: "center" }}><button className={styles.textButton} onClick={() => pip.close()}>{t("Ana pencereye dön", "Back to main window")}</button></p>}
+    {pip && <p style={{ margin: 0, paddingBottom: 16, textAlign: "center" }}><button className={styles.textButton} onClick={() => pip.close()}><Icon name="back" />{t("Ana pencereye dön", "Back to main window")}</button></p>}
   </div>;
 
   const today = state.stats.date === day(now) ? state.stats : { sessions: 0, focus: 0, walk: 0 };

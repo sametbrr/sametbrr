@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: PageProps<"/[lang]/pato">): P
     description: patoDescription[lang],
     manifest: lang === "tr" ? "/patates-cuvali/manifest.webmanifest" : "/patates-cuvali/manifest.en.webmanifest",
     appleWebApp: { capable: true, title: "Pato", statusBarStyle: "default" },
-    icons: { apple: "/patates-cuvali/apple-touch-icon.png" },
+    icons: { apple: "/patates-cuvali/apple-touch-icon.png?v=2" },
     ...pageMetadata(lang, "/pato", { title: fullTitle("Pato"), description: patoDescription[lang] }),
   };
 }
