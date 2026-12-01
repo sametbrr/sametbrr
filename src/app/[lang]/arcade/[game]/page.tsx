@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { GAMES, getGame } from "@/components/arcade/catalog";
 import { LazyArcadePlayer } from "@/components/arcade/lazy";
 import { BreakNotice } from "@/components/patates/break-notice";
-import { ArrowIcon, Label, Tag } from "@/components/ui/primitives";
+import { ArrowIcon, BackLink, Tag } from "@/components/ui/primitives";
 import { hasLocale, href, locales } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { JsonLd } from "@/components/ui/json-ld";
@@ -37,21 +37,14 @@ export default async function GamePage({ params }: PageProps<"/[lang]/arcade/[ga
   return (
     <>
       <SiteNav locale={lang} path={`/arcade/${slug}`} onHome={false} />
-      <main id="main" className="pt-20 pb-24 md:pt-24">
+      <main id="main" className="pt-20 pb-24">
         <div className="container-site flex flex-col gap-6">
-          <Link
-            href={href(lang, "/arcade")}
-            className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"
-          >
-            <ArrowIcon className="rotate-180 transition-transform group-hover:-translate-x-1" />
-            {a.back}
-          </Link>
-          <header className="flex flex-wrap items-end justify-between gap-4">
-            <div className="flex flex-col gap-3">
-              <Label index="▶">{a.label}</Label>
-              <h1 className="text-3xl font-semibold tracking-tight md:text-4xl">{game.title[lang]}</h1>
-            </div>
-            <Tag tone="ghost">{game.genre[lang]}</Tag>
+          <header className="flex items-center gap-3">
+            <BackLink href={href(lang, "/arcade")} label={a.back} />
+            <h1 className="min-w-0 text-3xl font-semibold tracking-tight md:text-4xl">{game.title[lang]}</h1>
+            <span className="ml-auto shrink-0">
+              <Tag tone="ghost">{game.genre[lang]}</Tag>
+            </span>
           </header>
 
           <LazyArcadePlayer

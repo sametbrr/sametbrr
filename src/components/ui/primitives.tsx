@@ -1,3 +1,4 @@
+import Link from "next/link";
 import type { ReactNode } from "react";
 import { EffectText, type TextEffect } from "@/components/motion/text-effects";
 
@@ -62,6 +63,20 @@ export function Tag({ children, tone = "default" }: { children: ReactNode; tone?
     <span className={`inline-flex items-center rounded-full border px-2.5 py-1 font-mono text-[0.6875rem] leading-none ${tones[tone]}`}>
       {children}
     </span>
+  );
+}
+
+/** Round icon-only back button that sits beside a detail page title. */
+export function BackLink({ href, label }: { href: string; label: string }) {
+  return (
+    <Link
+      href={href}
+      aria-label={label}
+      title={label}
+      className="group grid size-10 shrink-0 place-items-center rounded-full border border-line-strong text-fg transition-colors hover:border-ghost/50 hover:text-ghost"
+    >
+      <ArrowIcon className="rotate-180 transition-transform group-hover:-translate-x-0.5" />
+    </Link>
   );
 }
 

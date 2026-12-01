@@ -9,12 +9,9 @@
 .sr { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); white-space:nowrap; }
 .icon { width:18px; height:18px; fill:none; stroke:currentColor; stroke-width:1.6; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 
-.backArrow { display:inline-flex; transition:transform .2s; }
-.backArrow svg { width:14px; height:14px; }
-:global(.group):hover .backArrow { transform:translateX(-4px); }
-.head { margin:14px 0 22px; }
+.head { display:grid; grid-template-columns:auto 1fr; align-items:center; column-gap:12px; margin:0 0 22px; }
 .head h1 { margin:0; font-size:2.25rem; line-height:1; letter-spacing:-.035em; font-weight:600; }
-.head p { margin:8px 0 0; color:var(--color-fg-muted); }
+.head p { grid-column:2; margin:8px 0 0; color:var(--color-fg-muted); }
 .demo { background:var(--color-forest-deep); color:var(--color-ghost); padding:8px 12px; border-radius:8px; font-size:12px; margin:0 0 16px; }
 
 .layout { display:grid; gap:32px; grid-template-areas:"stage" "side" "rules"; }

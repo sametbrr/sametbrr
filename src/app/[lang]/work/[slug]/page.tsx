@@ -6,7 +6,7 @@ import { RollCounter } from "@/components/motion/slot";
 import { Reveal } from "@/components/motion/reveal";
 import { ArchDiagram } from "@/components/sections/arch-diagram";
 import { DrawOnView } from "@/components/sections/draw-on-view";
-import { ArrowIcon, ArrowUpRight, Label, Tag } from "@/components/ui/primitives";
+import { ArrowIcon, ArrowUpRight, BackLink, Label, Tag } from "@/components/ui/primitives";
 import { hasLocale, href, locales } from "@/i18n/config";
 import { getDictionary } from "@/i18n/dictionaries";
 import { getCaseStudy, getDetailedCaseStudies } from "@/lib/content/load";
@@ -52,29 +52,22 @@ export default async function CaseStudyPage({ params }: PageProps<"/[lang]/work/
   return (
     <>
       <SiteNav locale={lang} path={`/work/${slug}`} onHome={false} />
-      <main id="main" className="pt-20 md:pt-24">
+      <main id="main" className="pt-20">
         <article>
-          <header className="container-site flex flex-col gap-6 pb-12">
-            <Link
-              href={`${href(lang)}#work`}
-              className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"
-            >
-              <ArrowIcon className="rotate-180 transition-transform group-hover:-translate-x-1" />
-              {dict.work.back}
-            </Link>
-            <Label index={String(all.indexOf(study) + 1).padStart(2, "0")}>
-              {[study.client, study.period?.[lang]].filter(Boolean).join(" · ")}
-            </Label>
-            <div className="flex flex-wrap items-center gap-6">
-              <ProjectLogo slug={study.slug} name={study.title} className="h-20 w-24" />
-              <h1 className="text-display">{study.title}</h1>
+          <header className="container-site flex flex-col gap-5 pb-12">
+            <div className="flex items-center gap-3">
+              <BackLink href={`${href(lang)}#work`} label={dict.work.back} />
+              <div className="flex min-w-0 flex-wrap items-center gap-x-5 gap-y-2">
+                <ProjectLogo slug={study.slug} name={study.title} className="h-20 w-24" />
+                <h1 className="text-display">{study.title}</h1>
+              </div>
             </div>
             {study.tagline && (
-              <Reveal>
+              <Reveal className="sm:pl-[3.25rem]">
                 <p className="max-w-3xl text-xl text-pretty text-fg-muted md:text-2xl">{study.tagline[lang]}</p>
               </Reveal>
             )}
-            <Reveal delay={0.1} className="flex flex-wrap items-center gap-3">
+            <Reveal delay={0.1} className="flex flex-wrap items-center gap-3 sm:pl-[3.25rem]">
               <Tag tone="ghost">{dict.work.status[study.status]}</Tag>
               {study.role.map((r) => (
                 <Tag key={r}>{dict.work.roles[r]}</Tag>

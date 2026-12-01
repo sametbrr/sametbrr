@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 import Link from "next/link";
+import { BackLink } from "@/components/ui/primitives";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
 import QRCode from "qrcode";
@@ -63,7 +64,8 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
   const stageRef = useRef<HTMLDivElement>(null);
   const say = (text: string) => setMessage(text);
   const save = useCallback((s: FocusState) => {
-    ref.current = s; setState(s);
+    // Read the clock together with the state, so a fresh block never renders against a stale "now".
+    ref.current = s; setState(s); setNow(Date.now() + offset.current);
     try { localStorage.setItem(KEY, JSON.stringify(s)); } catch { storageAvailable.current = false; setMessage(t("Depolama kullanılamıyor. Bu sayfayı açık tut.", "Storage is unavailable. Keep this page open.")); }
   }, [t]);
   const accept = useCallback((p: Packet) => {
@@ -133,7 +135,7 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
   // Hydrate browser-only storage after the server-rendered first frame.
   useEffect(() => {
     /* eslint-disable react-hooks/set-state-in-effect */
-    save(localState()); setNow(Date.now()); setReady(true);
+    save(localState()); setReady(true);
     setPipSupported("documentPictureInPicture" in window);
     setPerm("Notification" in window ? Notification.permission : "unsupported");
     try { setPush(localStorage.getItem("patates-push") === "on"); } catch {}
@@ -145,10 +147,17 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
     try { const saved = localState(); if (saved.phase === "idle" && !saved.round && !saved.progress) setSetup(!localStorage.getItem(INTRO) && !token && saved.total === 0 ? "first" : "open"); } catch {}
     if (/^[a-f0-9]{48}$/.test(token)) { room.current = token; localStorage.setItem(ROOM, token); setPaired(true); setConnection("connecting"); }
     request().then((p) => { if (p.state) accept(p); else { setEnabled(p.enabled); setPushReady(p.pushReady); } }).catch(() => setConnection("offline"));
-    const timer = setInterval(() => setNow(Date.now() + offset.current), 500);
+    // Tick just after each displayed second turns over, so every second on the clock lasts one second.
+    let timer: ReturnType<typeof setTimeout>;
+    const tick = () => {
+      const time = Date.now() + offset.current, second = minute(ref.current) / 60;
+      setNow(time);
+      timer = setTimeout(tick, Math.min(500, Math.max(50, (((ref.current.end - time) % second) + second) % second + 15)));
+    };
+    tick();
     const storage = (event: StorageEvent) => { if (event.key === KEY && !room.current) save(localState()); if (event.key === ROOM) location.reload(); };
     addEventListener("storage", storage);
-    return () => { clearInterval(timer); removeEventListener("storage", storage); };
+    return () => { clearTimeout(timer); removeEventListener("storage", storage); };
     /* eslint-enable react-hooks/set-state-in-effect */
   }, [save, request, accept]);
   useEffect(() => {
@@ -370,10 +379,12 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
     if (lastTap.current.length === 1) say(t("Çuval gibi oturmayalım, olur mu?", "Let's not sit here like a sack of potatoes."));
   }
   const unit = minute(state), locale = english ? "en-GB" : "tr-TR";
-  // The clock can lag a beat behind a fresh start; never show more than the block itself.
-  const remaining = Math.min(Math.max(0, state.end - state.start), Math.max(0, state.end - now)), overdue = state.phase === "focus" && now >= state.end;
+  // Never show more than the block itself: a fresh start or a 5 minute snooze must open on its own length.
+  const cap = state.phase === "focus" && state.postponed ? 5 * unit : state.end - state.start;
+  const remaining = Math.min(Math.max(0, cap), Math.max(0, state.end - now)), overdue = state.phase === "focus" && now >= state.end;
   const elapsed = overdue ? Math.max(0, now - state.end) : 0;
-  const seconds = Math.max(0, Math.ceil((state.phase === "idle" ? state.settings.focus * unit : overdue ? elapsed : remaining) / unit * 60 - 1e-6));
+  // Time left rounds up (05:00 down to 00:01); time over counts up from +00:00.
+  const seconds = Math.max(0, overdue ? Math.floor(elapsed / unit * 60 + 1e-6) : Math.ceil((state.phase === "idle" ? state.settings.focus * unit : remaining) / unit * 60 - 1e-6));
   const clock = `${overdue ? "+" : ""}${String(Math.floor(seconds / 60)).padStart(2, "0")}:${String(seconds % 60).padStart(2, "0")}`;
   const ticking = ready && (state.phase === "focus" || state.phase === "break");
   useEffect(() => {
@@ -594,10 +605,10 @@ export function Companion({ english, others, games = [] }: { english: boolean; o
     {others}
   </aside>;
 
-  return <main id="main" className={`${styles.app} pt-20 pb-24 md:pt-24`}>
+  return <main id="main" className={`${styles.app} pt-20 pb-24`}>
     <div className="container-site">
-      <Link href={english ? "/en/arcade" : "/arcade"} className="group inline-flex w-fit items-center gap-2 font-mono text-xs text-fg-muted hover:text-fg"><span className={styles.backArrow}><Icon name="back" /></span>{t("Tüm oyunlar", "All games")}</Link>
       <header className={styles.head}>
+        <BackLink href={english ? "/en/arcade" : "/arcade"} label={t("Tüm oyunlar", "All games")} />
         <h1>Pato</h1>
         <p>{t("Biraz odaklan. Biraz yürü. Kök salma.", "Focus a little. Walk a little. Don't grow roots.")}</p>
       </header>
