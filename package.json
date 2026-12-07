@@ -15,13 +15,13 @@
     "readme:check": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/readme.mts --check"
   },
   "dependencies": {
-    "lenis": "^1.3.27",
+    "lenis": "^1.3.30",
     "motion": "^13.5.1",
-    "next": "16.4.6",
+    "next": "16.5.0",
     "qrcode": "^1.5.4",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "resend": "^6.36.0",
+    "resend": "^6.41.0",
     "server-only": "^0.0.1",
     "slot-text": "^0.3.4",
     "three": "^0.187.0",
@@ -30,18 +30,18 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@tailwindcss/postcss": "^4.3.3",
-    "@types/node": "^24.19.2",
+    "@tailwindcss/postcss": "^4.3.5",
+    "@types/node": "^24.19.4",
     "@types/qrcode": "^1.5.6",
-    "@types/react": "^19.3.0",
+    "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
     "@types/three": "^0.187.0",
     "@types/web-push": "^3.6.4",
     "babel-plugin-react-compiler": "1.0.0",
     "eslint": "^9.39.5",
-    "eslint-config-next": "16.4.6",
-    "playwright-core": "^1.64.1",
-    "tailwindcss": "^4.3.3",
+    "eslint-config-next": "16.5.0",
+    "playwright-core": "^1.65.2",
+    "tailwindcss": "^4.3.5",
     "typescript": "^6.0.3"
   },
   "packageManager": "pnpm@12.6.0"
