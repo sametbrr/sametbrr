@@ -12,6 +12,11 @@ const cookieOptions = { path: "/", maxAge: 60 * 60 * 24 * 365, secure: true, sam
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
+  // Standalone tool page (plain HTML in public/); unlisted, reached only by this path.
+  if (pathname === "/effort-calculator") {
+    return NextResponse.rewrite(new URL("/effort-calculator.html", request.url));
+  }
+
   // Generated share cards keep Next's internal /tr/... address in og:image; serve it directly
   // instead of redirecting, since some link-preview bots don't follow redirects for images.
   if (pathname.startsWith("/tr/") && pathname.endsWith("/opengraph-image")) return NextResponse.next();
