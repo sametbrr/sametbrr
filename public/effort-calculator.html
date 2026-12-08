@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex">
 <title>Efor Fiyat Hesaplayıcı</title>
+<script>(function(){try{var t=localStorage.getItem("theme");document.documentElement.dataset.theme=t==="dark"?"dark":"light"}catch(e){document.documentElement.dataset.theme="light"}})();</script>
 <style>
   :root {
     --void: #050505;
@@ -25,24 +26,22 @@
     --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
     color-scheme: dark;
   }
-  @media (prefers-color-scheme: light) {
-    :root {
-      --void: #f6f6f2;
-      --surface-1: #ffffff;
-      --surface-2: #f0f0ea;
-      --surface-3: #e8e8e1;
-      --line: rgb(0 0 0 / 0.08);
-      --line-strong: rgb(0 0 0 / 0.15);
-      --fg: #0b0b0b;
-      --fg-muted: #54544e;
-      --fg-subtle: #8a8a83;
-      --accent: #137a43;
-      --on-accent: #ffffff;
-      --tint: #e9f5ed;
-      --tint-line: rgb(19 122 67 / 0.22);
-      --danger: #b42318;
-      color-scheme: light;
-    }
+  html[data-theme="light"] {
+    --void: #f6f6f2;
+    --surface-1: #ffffff;
+    --surface-2: #f0f0ea;
+    --surface-3: #e8e8e1;
+    --line: rgb(0 0 0 / 0.08);
+    --line-strong: rgb(0 0 0 / 0.15);
+    --fg: #0b0b0b;
+    --fg-muted: #54544e;
+    --fg-subtle: #8a8a83;
+    --accent: #0f5c34;
+    --on-accent: #f4fff7;
+    --tint: #e6f5ea;
+    --tint-line: rgb(15 92 52 / 0.2);
+    --danger: #b91c1c;
+    color-scheme: light;
   }
 
   * { box-sizing: border-box; }
@@ -73,17 +72,22 @@
   }
   .top { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; }
   .top h1 { margin-bottom: 0; }
-  .info-btn {
-    flex: none;
+  .tools { display: flex; flex: none; gap: 8px; }
+  .tool-btn {
+    display: grid; place-items: center;
     width: 40px; height: 40px;
-    font: italic 600 18px/1 Georgia, "Times New Roman", serif;
+    padding: 0;
+    font: 600 12px/1 var(--mono);
     color: var(--fg);
     background: var(--surface-2);
     border: 1px solid var(--line-strong);
     border-radius: 50%;
     cursor: pointer;
   }
-  .info-btn:hover { background: var(--surface-3); }
+  .tool-btn:hover { background: var(--surface-3); }
+  .tool-btn svg { width: 18px; height: 18px; }
+  .tool-btn.info { font: italic 600 18px/1 Georgia, "Times New Roman", serif; }
+  html[data-theme="light"] .icon-sun, html:not([data-theme="light"]) .icon-moon { display: none; }
   dialog {
     width: min(560px, calc(100vw - 32px));
     max-height: calc(100vh - 32px);
@@ -350,80 +354,87 @@
 <main>
   <header class="top">
     <div>
-      <div class="eyebrow">Asgari ücret bazlı</div>
-      <h1>Efor fiyat hesaplayıcı</h1>
+      <div class="eyebrow" data-i18n="eyebrow">Asgari ücret bazlı</div>
+      <h1 data-i18n="title">Efor fiyat hesaplayıcı</h1>
     </div>
-    <button class="info-btn" id="infoBtn" type="button" aria-label="Bilgi" aria-haspopup="dialog">i</button>
+    <div class="tools">
+      <button class="tool-btn" id="langBtn" type="button">EN</button>
+      <button class="tool-btn" id="themeBtn" type="button">
+        <svg class="icon-moon" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M16.5 12.2A7 7 0 0 1 7.8 3.5a7 7 0 1 0 8.7 8.7Z" stroke-linejoin="round"/></svg>
+        <svg class="icon-sun" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="3.5"/><path d="M10 1.5v2M10 16.5v2M18.5 10h-2M3.5 10h-2M16 4l-1.4 1.4M5.4 14.6 4 16M16 16l-1.4-1.4M5.4 5.4 4 4" stroke-linecap="round"/></svg>
+      </button>
+      <button class="tool-btn info" id="infoBtn" type="button" aria-haspopup="dialog" data-i18n-aria="info">i</button>
+    </div>
   </header>
 
   <div class="layout">
   <section aria-labelledby="h-calc">
     <div class="section-head">
-      <h2 id="h-calc"><span class="num">01</span>Efor maliyeti</h2>
+      <h2 id="h-calc"><span class="num">01</span><span data-i18n="hCalc">Efor maliyeti</span></h2>
     </div>
     <div class="card calc">
       <div>
         <div class="field">
-          <span class="label">Baz ücret</span>
-          <div class="seg" role="radiogroup" aria-label="Baz ücret">
-            <label><input type="radio" name="basis" value="net"><span>Net</span></label>
-            <label><input type="radio" name="basis" value="gross"><span>Brüt</span></label>
-            <label><input type="radio" name="basis" value="cost" checked><span>Maliyet</span></label>
-            <label><input type="radio" name="basis" value="custom"><span>Özel</span></label>
+          <span class="label" data-i18n="basis">Baz ücret</span>
+          <div class="seg" role="radiogroup" data-i18n-aria="basis">
+            <label><input type="radio" name="basis" value="net"><span data-i18n="net">Net</span></label>
+            <label><input type="radio" name="basis" value="gross"><span data-i18n="gross">Brüt</span></label>
+            <label><input type="radio" name="basis" value="cost" checked><span data-i18n="cost">Maliyet</span></label>
+            <label><input type="radio" name="basis" value="custom"><span data-i18n="custom">Özel</span></label>
           </div>
         </div>
         <div class="field" id="customField">
-          <label for="custom">Aylık net tutar</label>
+          <label for="custom" data-i18n="customLabel">Aylık net tutar</label>
           <div class="amount">
             <input id="custom" type="text" inputmode="decimal" autocomplete="off" placeholder="0.000,00">
-            <div class="seg" role="radiogroup" aria-label="Para birimi">
+            <div class="seg" role="radiogroup" data-i18n-aria="currency">
               <label><input type="radio" name="cur" value="usd" checked><span>$</span></label>
               <label><input type="radio" name="cur" value="try"><span>TL</span></label>
             </div>
           </div>
         </div>
         <div class="field">
-          <span class="label">Dolar kuru (TL)</span>
-          <div class="seg" role="radiogroup" aria-label="Kur">
+          <span class="label" data-i18n="rateLabel">Dolar kuru (TL)</span>
+          <div class="seg" role="radiogroup" data-i18n-aria="rateLabel">
             <label><input type="radio" name="rate" value="then"><span id="segThen">Açıklandığında</span></label>
             <label><input type="radio" name="rate" value="now" checked><span id="segNow">Bugün</span></label>
           </div>
           <div class="row rates">
-            <input id="rateThen" type="text" inputmode="decimal" autocomplete="off" aria-label="Asgari ücretin açıklandığı günkü dolar kuru">
-            <input id="rateNow" type="text" inputmode="decimal" autocomplete="off" aria-label="Güncel dolar kuru">
+            <input id="rateThen" type="text" inputmode="decimal" autocomplete="off" data-i18n-aria="rateThenAria">
+            <input id="rateNow" type="text" inputmode="decimal" autocomplete="off" data-i18n-aria="rateNowAria">
           </div>
         </div>
         <div class="row">
           <div class="field">
-            <label for="mult">Çarpan</label>
+            <label for="mult" data-i18n="mult">Çarpan</label>
             <div class="stepper">
-              <button type="button" data-for="mult" data-step="-0.25" aria-label="Çarpanı azalt">−</button>
+              <button type="button" data-for="mult" data-step="-0.25" data-i18n-aria="multDec">−</button>
               <input id="mult" type="text" inputmode="decimal" autocomplete="off" value="1,00">
-              <button type="button" data-for="mult" data-step="0.25" aria-label="Çarpanı artır">+</button>
+              <button type="button" data-for="mult" data-step="0.25" data-i18n-aria="multInc">+</button>
             </div>
           </div>
           <div class="field">
-            <label for="effort">Efor (gün)</label>
+            <label for="effort" data-i18n="effort">Efor (gün)</label>
             <div class="stepper">
-              <button type="button" data-for="effort" data-step="-1" aria-label="Eforu azalt">−</button>
+              <button type="button" data-for="effort" data-step="-1" data-i18n-aria="effDec">−</button>
               <input id="effort" type="text" inputmode="decimal" autocomplete="off" value="1,00">
-              <button type="button" data-for="effort" data-step="1" aria-label="Eforu artır">+</button>
+              <button type="button" data-for="effort" data-step="1" data-i18n-aria="effInc">+</button>
             </div>
           </div>
         </div>
         <div class="row date-row">
           <div class="field">
-            <label for="start">Başlangıç tarihi</label>
+            <label for="start" data-i18n="start">Başlangıç tarihi</label>
             <input id="start" type="date">
           </div>
           <div class="field">
-            <label for="days">Aylık iş günü</label>
+            <label for="days" data-i18n="days">Aylık iş günü</label>
             <input id="days" type="text" inputmode="decimal" autocomplete="off">
           </div>
         </div>
         <div class="field">
-          <label class="check"><input type="checkbox" id="sat"> Cumartesi de çalışılır</label>
-          <label class="check"><input type="checkbox" id="hol" checked> Resmî tatilleri ve dinî bayramları atla</label>
+          <label class="check"><input type="checkbox" id="sat"> <span data-i18n="sat">Cumartesi de çalışılır</span></label>
+          <label class="check"><input type="checkbox" id="hol" checked> <span data-i18n="hol">Resmî tatilleri ve dinî bayramları atla</span></label>
         </div>
       </div>
 
@@ -432,16 +443,16 @@
         <div class="total" id="resTotal">–</div>
         <div class="total-sub" id="resTl"></div>
         <ul class="facts">
-          <li><span>Günlük ücret</span><span><b id="resDaily">–</b><small id="resDailySub"></small></span></li>
-          <li><span>İş günü / takvim günü</span><span><b id="resDays">–</b><small id="resSkip"></small></span></li>
-          <li><span>Başlangıç</span><span id="resStart">–</span></li>
-          <li><span>Bitiş</span><span id="resEnd">–</span></li>
+          <li><span data-i18n="daily">Günlük ücret</span><span><b id="resDaily">–</b><small id="resDailySub"></small></span></li>
+          <li><span data-i18n="daysRow">İş günü / takvim günü</span><span><b id="resDays">–</b><small id="resSkip"></small></span></li>
+          <li><span data-i18n="startRow">Başlangıç</span><span id="resStart">–</span></li>
+          <li><span data-i18n="endRow">Bitiş</span><span id="resEnd">–</span></li>
         </ul>
         <div class="other-head" id="resOtherLabel">Diğer kurla</div>
         <ul class="facts compact">
-          <li><span>Toplam</span><span id="resOther">–</span></li>
-          <li><span>Günlük</span><span id="resOtherDay">–</span></li>
-          <li><span>TL karşılığı</span><span id="resOtherTl">–</span></li>
+          <li><span data-i18n="total">Toplam</span><span id="resOther">–</span></li>
+          <li><span data-i18n="dailyShort">Günlük</span><span id="resOtherDay">–</span></li>
+          <li><span data-i18n="tlEq">TL karşılığı</span><span id="resOtherTl">–</span></li>
         </ul>
       </div>
     </div>
@@ -449,37 +460,37 @@
 
   <section aria-labelledby="h-table">
     <div class="section-head">
-      <h2 id="h-table"><span class="num">02</span>Asgari ücret</h2>
+      <h2 id="h-table"><span class="num">02</span><span data-i18n="hTable">Asgari ücret</span></h2>
     </div>
     <div class="card wage">
       <div class="wage-scroll">
         <div class="wage-grid">
           <div class="wrow head">
             <span></span>
-            <span><b>Aylık</b>TL</span>
+            <span><b data-i18n="monthly">Aylık</b>TL</span>
             <span><b id="colThen">–</b><span id="colThenSub"></span></span>
             <span><b id="colNow">–</b><span id="colNowSub"></span></span>
           </div>
           <div class="wrow" data-basis="net">
-            <span class="rlabel">Net</span>
+            <span class="rlabel" data-i18n="net">Net</span>
             <div class="val"><b id="net-tl-m">–</b><small id="net-tl-d"></small></div>
             <div class="val"><b id="net-then-m">–</b><small id="net-then-d"></small></div>
             <div class="val"><b id="net-now-m">–</b><small id="net-now-d"></small></div>
           </div>
           <div class="wrow" data-basis="gross">
-            <span class="rlabel">Brüt</span>
+            <span class="rlabel" data-i18n="gross">Brüt</span>
             <div class="val"><b id="gross-tl-m">–</b><small id="gross-tl-d"></small></div>
             <div class="val"><b id="gross-then-m">–</b><small id="gross-then-d"></small></div>
             <div class="val"><b id="gross-now-m">–</b><small id="gross-now-d"></small></div>
           </div>
           <div class="wrow" data-basis="cost">
-            <span class="rlabel">Maliyet</span>
+            <span class="rlabel" data-i18n="cost">Maliyet</span>
             <div class="val"><b id="cost-tl-m">–</b><small id="cost-tl-d"></small></div>
             <div class="val"><b id="cost-then-m">–</b><small id="cost-then-d"></small></div>
             <div class="val"><b id="cost-now-m">–</b><small id="cost-now-d"></small></div>
           </div>
           <div class="wrow" data-basis="custom">
-            <span class="rlabel">Özel <small>(net)</small></span>
+            <span class="rlabel"><span data-i18n="custom">Özel</span> <small>(net)</small></span>
             <div class="val"><b id="custom-tl-m">–</b><small id="custom-tl-d"></small></div>
             <div class="val"><b id="custom-then-m">–</b><small id="custom-then-d"></small></div>
             <div class="val"><b id="custom-now-m">–</b><small id="custom-now-d"></small></div>
@@ -498,30 +509,10 @@
 </main>
 
 <dialog id="info" aria-labelledby="infoTitle">
-  <h2 id="infoTitle">Bu hesap nasıl çalışır?</h2>
-  <p>Asgari ücretin dolar karşılığını baz alır, seçtiğin çarpanla günlük ücretini çıkarır; eforun toplam maliyetini ve bitiş tarihini verir.</p>
-  <h3>Asgari ücret (2026)</h3>
-  <ul>
-    <li>Net <b>28.075,50 TL</b>, brüt <b>33.030,00 TL</b>, işverene maliyet <b>40.214,03 TL</b>.</li>
-    <li>İlk dolar sütunu, ücretin açıklandığı <b id="infoThen">23 Aralık 2025</b> günündeki kuru kullanır.</li>
-    <li>İkinci sütun güncel kuru kullanır: TCMB döviz satış. Günde bir kez alınır; alınamazsa son bilinen kur kullanılır ve tablonun altındaki satır bunu yazar.</li>
-    <li>İki kur da soldaki kutulardan elle değiştirilebilir.</li>
-  </ul>
-  <h3>Hesap</h3>
-  <ul>
-    <li>Günlük tutar = aylık tutar ÷ aylık iş günü.</li>
-    <li>Günlük ücret = günlük tutar × çarpan. Toplam = günlük ücret × efor günü.</li>
-    <li><b>Özel</b> seçeneğinde yazdığın aylık tutar net sayılır ve olduğu gibi kullanılır. Dolar girersen kur seçimi toplamı değiştirmez.</li>
-  </ul>
-  <h3>Bitiş tarihi</h3>
-  <ul>
-    <li>Hafta sonları atlanır; Cumartesi isteğe bağlı iş günü sayılır.</li>
-    <li>Resmî tatiller ile Ramazan ve Kurban bayramları atlanır. Arife günleri iş günü sayılır.</li>
-    <li>Bayram tarihleri hicrî takvimden hesaplanır; resmî ilandan bir gün sapabilir.</li>
-  </ul>
+  <div id="infoBody"></div>
   <form method="dialog" class="dialog-foot">
-    <button class="ghost" id="reset" type="button">Varsayılanlara dön</button>
-    <button class="ghost" value="close">Kapat</button>
+    <button class="ghost" id="reset" type="button" data-i18n="reset">Varsayılanlara dön</button>
+    <button class="ghost" value="close" data-i18n="close">Kapat</button>
   </form>
 </dialog>
 
@@ -544,16 +535,105 @@
 
   var $ = function (id) { return document.getElementById(id); };
 
+  // ---- dil: sitede yol belirler (/effort-calculator TR, /en/effort-calculator EN); site dışında son seçim
+  var SITE_PATH = /^\/(en\/)?effort-calculator\/?$/.test(location.pathname);
+  var LANG_STORE = 'efor-lang';
+  var lang = 'tr';
+  try {
+    lang = SITE_PATH ? (location.pathname.indexOf('/en/') === 0 ? 'en' : 'tr')
+      : (localStorage.getItem(LANG_STORE) === 'en' ? 'en' : 'tr');
+  } catch (e) {}
+  var T = {
+    tr: {
+      docTitle: 'Efor Fiyat Hesaplayıcı', eyebrow: 'Asgari ücret bazlı', title: 'Efor fiyat hesaplayıcı',
+      hCalc: 'Efor maliyeti', hTable: 'Asgari ücret', basis: 'Baz ücret',
+      net: 'Net', gross: 'Brüt', cost: 'Maliyet', custom: 'Özel',
+      customLabel: 'Aylık net tutar', currency: 'Para birimi', rateLabel: 'Dolar kuru (TL)',
+      rateThenAria: 'Asgari ücretin açıklandığı günkü dolar kuru', rateNowAria: 'Güncel dolar kuru',
+      mult: 'Çarpan', effort: 'Efor (gün)', multDec: 'Çarpanı azalt', multInc: 'Çarpanı artır',
+      effDec: 'Eforu azalt', effInc: 'Eforu artır', start: 'Başlangıç tarihi', days: 'Aylık iş günü',
+      sat: 'Cumartesi de çalışılır', hol: 'Resmî tatilleri ve dinî bayramları atla',
+      daily: 'Günlük ücret', daysRow: 'İş günü / takvim günü', startRow: 'Başlangıç', endRow: 'Bitiş',
+      total: 'Toplam', dailyShort: 'Günlük', tlEq: 'TL karşılığı', monthly: 'Aylık',
+      info: 'Bilgi', reset: 'Varsayılanlara dön', close: 'Kapat',
+      toLight: 'Açık temaya geç', toDark: 'Koyu temaya geç', langSwitch: 'Switch to English', langCode: 'EN',
+      placeholder: '0.000,00', perDay: ' / gün', dayUnit: ' gün',
+      costOf: function (n) { return n + ' günlük eforun maliyeti'; },
+      needCustom: 'Aylık net tutarı gir', needInput: 'Çarpan ve efor için sıfırdan büyük bir değer gir',
+      atRate: function (d) { return d + ' kuruyla'; },
+      skipped: function (n, names) { return n + ' tatil günü atlandı · ' + names; }, noSkip: 'tatil atlanmadı',
+      hPublic: 'resmî tatil', hFitr: 'Ramazan Bayramı', hAdha: 'Kurban Bayramı',
+      stLoading: 'Güncel kur alınıyor…', stNone: 'Kur alınamadı', stManual: 'Kur (elle)',
+      info_html: '<h2 id="infoTitle">Bu hesap nasıl çalışır?</h2>' +
+        '<p>Asgari ücretin dolar karşılığını baz alır, seçtiğin çarpanla günlük ücretini çıkarır; eforun toplam maliyetini ve bitiş tarihini verir.</p>' +
+        '<h3>Asgari ücret (2026)</h3><ul>' +
+        '<li>Net <b>28.075,50 TL</b>, brüt <b>33.030,00 TL</b>, işverene maliyet <b>40.214,03 TL</b>.</li>' +
+        '<li>İlk dolar sütunu, ücretin açıklandığı <b>23 Aralık 2025</b> günündeki kuru kullanır.</li>' +
+        '<li>İkinci sütun güncel kuru kullanır: TCMB döviz satış, günde bir kez alınır.</li>' +
+        '<li>İki kur da soldaki kutulardan elle değiştirilebilir.</li></ul>' +
+        '<h3>Hesap</h3><ul>' +
+        '<li>Günlük tutar = aylık tutar ÷ aylık iş günü.</li>' +
+        '<li>Günlük ücret = günlük tutar × çarpan. Toplam = günlük ücret × efor günü.</li>' +
+        '<li><b>Özel</b> seçeneğinde yazdığın aylık tutar net sayılır ve olduğu gibi kullanılır. TL girersen sonuç da TL olur.</li></ul>' +
+        '<h3>Bitiş tarihi</h3><ul>' +
+        '<li>Hafta sonları atlanır; Cumartesi isteğe bağlı iş günü sayılır.</li>' +
+        '<li>Resmî tatiller ile Ramazan ve Kurban bayramları atlanır. Arife günleri iş günü sayılır.</li>' +
+        '<li>Bayram tarihleri hicrî takvimden hesaplanır; resmî ilandan bir gün sapabilir.</li></ul>'
+    },
+    en: {
+      docTitle: 'Effort Price Calculator', eyebrow: 'Based on the Turkish minimum wage', title: 'Effort price calculator',
+      hCalc: 'Effort cost', hTable: 'Minimum wage', basis: 'Base wage',
+      net: 'Net', gross: 'Gross', cost: 'Cost', custom: 'Custom',
+      customLabel: 'Monthly net amount', currency: 'Currency', rateLabel: 'Dollar rate (TL)',
+      rateThenAria: 'Dollar rate on the day the minimum wage was announced', rateNowAria: 'Current dollar rate',
+      mult: 'Multiplier', effort: 'Effort (days)', multDec: 'Decrease multiplier', multInc: 'Increase multiplier',
+      effDec: 'Decrease effort', effInc: 'Increase effort', start: 'Start date', days: 'Work days / month',
+      sat: 'Saturdays are work days', hol: 'Skip public and religious holidays',
+      daily: 'Daily rate', daysRow: 'Work days / calendar days', startRow: 'Start', endRow: 'End',
+      total: 'Total', dailyShort: 'Daily', tlEq: 'TL equivalent', monthly: 'Monthly',
+      info: 'Info', reset: 'Reset to defaults', close: 'Close',
+      toLight: 'Switch to light theme', toDark: 'Switch to dark theme', langSwitch: 'Türkçeye geç', langCode: 'TR',
+      placeholder: '0,000.00', perDay: ' / day', dayUnit: ' days',
+      costOf: function (n) { return 'Cost of ' + n + (n === '1' ? ' day' : ' days') + ' of effort'; },
+      needCustom: 'Enter the monthly net amount', needInput: 'Enter a multiplier and effort above zero',
+      atRate: function (d) { return 'At the ' + d + ' rate'; },
+      skipped: function (n, names) { return n + (n === 1 ? ' holiday' : ' holidays') + ' skipped · ' + names; }, noSkip: 'no holidays skipped',
+      hPublic: 'public holiday', hFitr: 'Eid al-Fitr', hAdha: 'Eid al-Adha',
+      stLoading: 'Fetching rate…', stNone: 'Rate unavailable', stManual: 'Rate (manual)',
+      info_html: '<h2 id="infoTitle">How does this work?</h2>' +
+        '<p>It takes the dollar value of the Turkish minimum wage as the base, applies your multiplier to get a daily rate, then gives the total cost of the effort and its end date.</p>' +
+        '<h3>Minimum wage (2026)</h3><ul>' +
+        '<li>Net <b>28,075.50 TL</b>, gross <b>33,030.00 TL</b>, cost to employer <b>40,214.03 TL</b>.</li>' +
+        '<li>The first dollar column uses the rate on <b>23 December 2025</b>, the day the wage was announced.</li>' +
+        '<li>The second column uses the current rate: the Central Bank (TCMB) selling rate, fetched once a day.</li>' +
+        '<li>Both rates can be changed by hand in the boxes on the left.</li></ul>' +
+        '<h3>Calculation</h3><ul>' +
+        '<li>Daily amount = monthly amount ÷ work days per month.</li>' +
+        '<li>Daily rate = daily amount × multiplier. Total = daily rate × effort days.</li>' +
+        '<li>With <b>Custom</b>, the monthly amount you enter is treated as net and used as is. If you enter TL, the result is in TL too.</li></ul>' +
+        '<h3>End date</h3><ul>' +
+        '<li>Weekends are skipped; Saturday can optionally count as a work day.</li>' +
+        '<li>Public holidays and both Eids are skipped. The half-day eves count as work days.</li>' +
+        '<li>Eid dates are computed from the Hijri calendar and may differ from the official announcement by a day.</li></ul>'
+    }
+  };
+  function t(k) { return T[lang][k]; }
+  function numLoc() { return lang === 'en' ? 'en-US' : 'tr-TR'; }
+  function dateLoc() { return lang === 'en' ? 'en-GB' : 'tr-TR'; }
+
   function fmt(n, d) {
-    return n.toLocaleString('tr-TR', { minimumFractionDigits: d, maximumFractionDigits: d });
+    return n.toLocaleString(numLoc(), { minimumFractionDigits: d, maximumFractionDigits: d });
   }
   function trim(n, max) {
-    return n.toLocaleString('tr-TR', { maximumFractionDigits: max });
+    return n.toLocaleString(numLoc(), { maximumFractionDigits: max });
   }
-  function usd(n, d) { return fmt(n, d) + ' $'; }
+  function usd(n, d) { return lang === 'en' ? '$' + fmt(n, d) : fmt(n, d) + ' $'; }
+  function rateLine(r, digits) { return (lang === 'en' ? '$1' : '1 $') + ' = ' + (digits ? fmt(r, digits) : trim(r, 4)) + ' TL'; }
   function parse(s) {
     s = String(s).replace(/\s/g, '');
-    if (s.indexOf(',') > -1) s = s.replace(/\./g, '').replace(',', '.');
+    // TR: nokta binlik, virgül ondalık. EN: virgül binlik, nokta ondalık.
+    if (lang === 'en') s = s.replace(/,/g, '');
+    else if (s.indexOf(',') > -1) s = s.replace(/\./g, '').replace(',', '.');
     var n = Number(s);
     return s !== '' && isFinite(n) ? n : NaN;
   }
@@ -620,12 +700,12 @@
       if (p.type === 'month') m = +p.value;
       if (p.type === 'day') day = +p.value;
     });
-    if (m === 10 && day >= 1 && day <= 3) return 'Ramazan Bayramı';
-    if (m === 12 && day >= 10 && day <= 13) return 'Kurban Bayramı';
+    if (m === 10 && day >= 1 && day <= 3) return 'hFitr';
+    if (m === 12 && day >= 10 && day <= 13) return 'hAdha';
     return '';
   }
   function holiday(d) {
-    return HOLIDAYS[(d.getMonth() + 1) + '-' + d.getDate()] ? 'resmî tatil' : religious(d);
+    return HOLIDAYS[(d.getMonth() + 1) + '-' + d.getDate()] ? 'hPublic' : religious(d);
   }
   function isWeekend(d, sat) { var w = d.getDay(); return w === 0 || (w === 6 && !sat); }
   function isWorkDay(d, sat, hol) { return !isWeekend(d, sat) && !(hol && holiday(d)); }
@@ -642,10 +722,10 @@
     return { start: start, end: d, skipped: skipped, names: Object.keys(names) };
   }
   function shortDate(d) {
-    return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short', year: 'numeric' });
+    return d.toLocaleDateString(dateLoc(), { day: 'numeric', month: 'short', year: 'numeric' });
   }
   function fmtDate(d) {
-    return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
+    return d.toLocaleDateString(dateLoc(), { day: 'numeric', month: 'long', year: 'numeric', weekday: 'long' });
   }
 
   // ---- çizim
@@ -660,8 +740,8 @@
     var dThen = shortDate(ANNOUNCED), dNow = shortDate(rateDate || today());
     $('colThen').textContent = $('segThen').textContent = dThen;
     $('colNow').textContent = $('segNow').textContent = dNow;
-    $('colThenSub').textContent = v.rateThen > 0 ? '1 $ = ' + trim(v.rateThen, 4) + ' TL' : '';
-    $('colNowSub').textContent = v.rateNow > 0 ? '1 $ = ' + trim(v.rateNow, 4) + ' TL' : '';
+    $('colThenSub').textContent = v.rateThen > 0 ? rateLine(v.rateThen) : '';
+    $('colNowSub').textContent = v.rateNow > 0 ? rateLine(v.rateNow) : '';
     v.custom = parse($('custom').value);
     $('custom').classList.toggle('bad', basis === 'custom' && !(v.custom > 0));
     // Aylık dolar tutarı: Özel dolar girildiyse kurdan bağımsız, diğerleri TL ÷ kur.
@@ -672,11 +752,11 @@
       document.querySelector('.wrow[data-basis="' + k + '"]').classList.toggle('active', k === basis);
       var tl = k === 'custom' ? customTl : v[k], tlDay = tl / v.days;
       $(k + '-tl-m').textContent = tl > 0 ? fmt(tl, 2) : '–';
-      $(k + '-tl-d').textContent = tlDay > 0 && isFinite(tlDay) ? fmt(tlDay, 2) + ' / gün' : '';
+      $(k + '-tl-d').textContent = tlDay > 0 && isFinite(tlDay) ? fmt(tlDay, 2) + t('perDay') : '';
       [['then', v.rateThen], ['now', v.rateNow]].forEach(function (c) {
         var m = mUsd(k, c[1]), d = m / v.days;
         $(k + '-' + c[0] + '-m').textContent = isFinite(m) && m > 0 ? usd(m, 1) : '–';
-        $(k + '-' + c[0] + '-d').textContent = isFinite(d) && d > 0 ? usd(d, 1) + ' / gün' : '';
+        $(k + '-' + c[0] + '-d').textContent = isFinite(d) && d > 0 ? usd(d, 1) + t('perDay') : '';
       });
     });
 
@@ -695,14 +775,13 @@
     var ok = isFinite(sel.totUsd) && sel.totUsd > 0 && isFinite(sel.totTl);
     var tl = function (n) { return fmt(n, 2) + ' TL'; };
 
-    $('resLabel').textContent = ok ? trim(v.effort, 2) + ' günlük eforun maliyeti'
-      : basis === 'custom' && !(v.custom > 0) ? 'Aylık net tutarı gir'
-      : 'Çarpan ve efor için sıfırdan büyük bir değer gir';
+    $('resLabel').textContent = ok ? t('costOf')(trim(v.effort, 2))
+      : basis === 'custom' && !(v.custom > 0) ? t('needCustom') : t('needInput');
     $('resTotal').textContent = !ok ? '–' : tlMode ? tl(sel.totTl) : usd(sel.totUsd, 2);
     $('resTl').textContent = !ok ? '' : tlMode ? usd(sel.totUsd, 2) : tl(sel.totTl);
     $('resDaily').textContent = !ok ? '–' : tlMode ? tl(sel.dayTl) : usd(sel.dayUsd, 2);
     $('resDailySub').textContent = !ok ? '' : tlMode ? usd(sel.dayUsd, 2) : tl(sel.dayTl);
-    $('resOtherLabel').textContent = (rateKey === 'now' ? dThen : dNow) + ' kuruyla';
+    $('resOtherLabel').textContent = t('atRate')(rateKey === 'now' ? dThen : dNow);
     var othOk = ok && isFinite(oth.totUsd) && oth.totUsd > 0;
     $('resOther').textContent = othOk ? usd(oth.totUsd, 2) : '–';
     $('resOtherDay').textContent = othOk ? usd(oth.dayUsd, 2) : '–';
@@ -718,8 +797,8 @@
       var s = schedule(parseDate($('start').value) || today(), workDays, $('sat').checked, $('hol').checked);
       $('resStart').textContent = fmtDate(s.start);
       $('resEnd').textContent = fmtDate(s.end);
-      $('resDays').textContent = workDays + ' / ' + (Math.round((s.end - s.start) / 864e5) + 1) + ' gün';
-      $('resSkip').textContent = s.skipped ? s.skipped + ' tatil günü atlandı · ' + s.names.join(', ') : 'tatil atlanmadı';
+      $('resDays').textContent = workDays + ' / ' + (Math.round((s.end - s.start) / 864e5) + 1) + t('dayUnit');
+      $('resSkip').textContent = s.skipped ? t('skipped')(s.skipped, s.names.map(t).join(', ')) : t('noSkip');
     } else {
       ['resStart', 'resEnd', 'resDays'].forEach(function (id) { $(id).textContent = '–'; });
       $('resSkip').textContent = '';
@@ -727,9 +806,12 @@
   }
 
   // ---- güncel kur
-  function setStatus(cls, text) {
-    $('rateDot').className = 'dot ' + cls;
-    $('rateText').textContent = text;
+  var status = { cls: 'loading', kind: 'loading', rate: 0 };
+  function setStatus(cls, kind, rate) { status = { cls: cls, kind: kind, rate: rate || 0 }; renderStatus(); }
+  function renderStatus() {
+    $('rateDot').className = 'dot ' + status.cls;
+    $('rateText').textContent = status.kind === 'rate' ? rateLine(status.rate, status.cls === 'ok' ? 4 : 0) + ' (TCMB)'
+      : status.kind === 'manual' ? t('stManual') : status.kind === 'none' ? t('stNone') : t('stLoading');
   }
   function getJson(url) {
     return fetch(url, { cache: 'no-store' }).then(function (r) {
@@ -746,14 +828,14 @@
   function applyRate(c) {
     rateDate = parseDate(c.date || '');
     $('rateNow').value = trim(c.rate, 4);
-    setStatus('ok', '1 $ = ' + fmt(c.rate, 4) + ' TL (TCMB)');
+    setStatus('ok', 'rate', c.rate);
     save(); render();
   }
   function fetchRate() {
     var cached = null;
     try { cached = JSON.parse(localStorage.getItem(RATE_STORE)); } catch (e) {}
     if (cached && cached.day === iso(today()) && cached.rate > 0) return applyRate(cached);
-    setStatus('loading', 'Güncel kur alınıyor…');
+    setStatus('loading', 'loading');
     getJson('/api/usd-try')
       .then(function (j) {
         if (!(j.rate > 0)) throw new Error('kur yok');
@@ -763,7 +845,7 @@
       })
       .catch(function () {
         var cur = parse($('rateNow').value);
-        setStatus('err', cur > 0 ? '1 $ = ' + trim(cur, 4) + ' TL (TCMB)' : 'Kur alınamadı');
+        setStatus('err', cur > 0 ? 'rate' : 'none', cur);
       });
   }
 
@@ -776,14 +858,53 @@
   scale();
   window.addEventListener('resize', scale);
 
+  // ---- dil ve tema
+  function applyLang() {
+    document.documentElement.lang = lang;
+    document.title = t('docTitle');
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n]'), function (el) { el.textContent = t(el.dataset.i18n); });
+    Array.prototype.forEach.call(document.querySelectorAll('[data-i18n-aria]'), function (el) { el.setAttribute('aria-label', t(el.dataset.i18nAria)); });
+    $('custom').placeholder = t('placeholder');
+    $('infoBody').innerHTML = t('info_html');
+    $('langBtn').textContent = t('langCode');
+    $('langBtn').setAttribute('aria-label', t('langSwitch'));
+    $('langBtn').title = t('langSwitch');
+    applyThemeLabel();
+    renderStatus();
+  }
+  function applyThemeLabel() {
+    var label = document.documentElement.dataset.theme === 'light' ? t('toDark') : t('toLight');
+    $('themeBtn').setAttribute('aria-label', label);
+    $('themeBtn').title = label;
+  }
+  $('themeBtn').addEventListener('click', function () {
+    var next = document.documentElement.dataset.theme === 'light' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = next;
+    try { localStorage.setItem('theme', next); } catch (e) {} // sitenin kullandığı anahtar
+    applyThemeLabel();
+  });
+  $('langBtn').addEventListener('click', function () {
+    save();                       // girişleri eski dilin sayı biçimiyle oku
+    lang = lang === 'en' ? 'tr' : 'en';
+    try { localStorage.setItem(LANG_STORE, lang); } catch (e) {}
+    if (SITE_PATH) {
+      history.replaceState(null, '', (lang === 'en' ? '/en' : '') + '/effort-calculator');
+      document.cookie = 'lang=' + lang + '; path=/; max-age=31536000; secure; samesite=lax'; // sitenin dil çerezi
+    }
+    applyLang();
+    fill(load());                 // girişleri yeni dilin sayı biçimiyle yaz
+    render();
+  });
+
   // ---- başlat
+  applyLang();
   (function () {
     $('start').value = iso(today());
   })();
   fill(load());
   render();
   document.addEventListener('input', function () { syncBasis(); save(); render(); });
-  $('rateNow').addEventListener('input', function () { rateDate = null; setStatus('', 'Kur (elle)'); render(); });
+  $('rateNow').addEventListener('input', function () { rateDate = null; setStatus('', 'manual'); render(); });
   $('infoBtn').addEventListener('click', function () { $('info').showModal(); });
   document.addEventListener('click', function (e) {
     var b = e.target.closest('button[data-step]');

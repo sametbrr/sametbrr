@@ -12,8 +12,8 @@ const cookieOptions = { path: "/", maxAge: 60 * 60 * 24 * 365, secure: true, sam
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;
 
-  // Standalone tool page (plain HTML in public/); unlisted, reached only by this path.
-  if (pathname === "/effort-calculator") {
+  // Standalone tool page (plain HTML in public/); unlisted, reached only by this path. The page reads its language from the URL.
+  if (pathname === "/effort-calculator" || pathname === "/en/effort-calculator") {
     return NextResponse.rewrite(new URL("/effort-calculator.html", request.url));
   }
 
